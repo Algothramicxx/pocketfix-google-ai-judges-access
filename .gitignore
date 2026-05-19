@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+.expo/
+
+# Firebase
+firebase-debug.log
+firebase-debug.*.log
+*.local
+firebase/functions/lib/
+
+# Environment / Secrets
+.env
+.env.local
+mobile/.env
+
+# Build artifacts
+*.tsbuildinfo

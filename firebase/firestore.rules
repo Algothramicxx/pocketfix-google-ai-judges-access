@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ──────────────────────────────────────────────────────────────
+    // HACKATHON / DEMO MODE — open access for prototype testing.
+    // TODO: Restore proper auth rules before production deployment.
+    // ──────────────────────────────────────────────────────────────
+
+    // ── Users ──
+    match /users/{userId} {
+      allow read, write: if true;
+    }
+
+    // ── Customers ──
+    match /customers/{customerId} {
+      allow read, write: if true;
+    }
+
+    // ── Providers ──
+    match /providers/{providerId} {
+      allow read, write: if true;
+    }
+
+    // ── Bookings ──
+    match /bookings/{bookingId} {
+      allow read, write: if true;
+    }
+
+    // ── Agent Traces ──
+    match /agentTraces/{traceId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // ── Notifications ──
+    match /notifications/{notifId} {
+      allow read, write: if true;
+    }
+
+    // ── OTP Verifications (used by Cloud Functions) ──
+    match /otpVerifications/{email} {
+      allow read, write: if true;
+    }
+
+    // ── Default: allow read for demo ──
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}
