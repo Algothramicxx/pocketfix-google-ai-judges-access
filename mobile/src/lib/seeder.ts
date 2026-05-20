@@ -1,4 +1,4 @@
-import { collection, getDocs, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 
 const PROVIDERS = [
@@ -113,25 +113,127 @@ const PROVIDERS = [
     onTimeScore: 0.96, cancellationRate: 0.03,
     location: { lat: 24.821, lng: 67.047 },
     isOnline: true,
+  },
+  {
+    uid: 'p_17', name: 'Karachi Fine Painters',
+    skills: ['painting'], baseRate: 1800, rating: 4.6, reviewsCount: 34,
+    onTimeScore: 0.94, cancellationRate: 0.03,
+    location: { lat: 24.813, lng: 67.061 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_18', name: 'Master Woodworking & Decor',
+    skills: ['carpentry'], baseRate: 1400, rating: 4.7, reviewsCount: 42,
+    onTimeScore: 0.91, cancellationRate: 0.04,
+    location: { lat: 24.829, lng: 67.049 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_19', name: 'OptiFiber Router Repair',
+    skills: ['wifi_internet'], baseRate: 900, rating: 4.5, reviewsCount: 22,
+    onTimeScore: 0.89, cancellationRate: 0.05,
+    location: { lat: 24.817, lng: 67.043 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_20', name: 'Eco-Friendly Fumigation',
+    skills: ['pest_control'], baseRate: 2800, rating: 4.8, reviewsCount: 56,
+    onTimeScore: 0.96, cancellationRate: 0.02,
+    location: { lat: 24.826, lng: 67.065 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_21', name: 'Express Dry Cleaners',
+    skills: ['laundry'], baseRate: 600, rating: 4.3, reviewsCount: 15,
+    onTimeScore: 0.88, cancellationRate: 0.04,
+    location: { lat: 24.824, lng: 67.059 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_22', name: 'Professional Chauffeur Service',
+    skills: ['driver'], baseRate: 2200, rating: 4.9, reviewsCount: 73,
+    onTimeScore: 0.99, cancellationRate: 0.01,
+    location: { lat: 24.811, lng: 67.053 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_23', name: 'SmartFix Mobile Lab',
+    skills: ['mobile_repair'], baseRate: 1300, rating: 4.6, reviewsCount: 81,
+    onTimeScore: 0.93, cancellationRate: 0.03,
+    location: { lat: 24.823, lng: 67.044 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_24', name: 'DHA Aircon & Compressor',
+    skills: ['ac_repair'], baseRate: 1600, rating: 4.8, reviewsCount: 95,
+    onTimeScore: 0.97, cancellationRate: 0.02,
+    location: { lat: 24.818, lng: 67.046 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_25', name: 'Speedy Drain Plumbers',
+    skills: ['plumbing'], baseRate: 1100, rating: 4.6, reviewsCount: 50,
+    onTimeScore: 0.92, cancellationRate: 0.03,
+    location: { lat: 24.821, lng: 67.052 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_26', name: 'Voltage Control Electricians',
+    skills: ['electrical'], baseRate: 900, rating: 4.7, reviewsCount: 112,
+    onTimeScore: 0.95, cancellationRate: 0.02,
+    location: { lat: 24.814, lng: 67.064 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_27', name: 'Spotless Home Maids',
+    skills: ['cleaning'], baseRate: 1800, rating: 4.4, reviewsCount: 25,
+    onTimeScore: 0.91, cancellationRate: 0.07,
+    location: { lat: 24.832, lng: 67.062 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_28', name: 'Bridal Glow Makeup Artists',
+    skills: ['beautician'], baseRate: 3000, rating: 4.9, reviewsCount: 155,
+    onTimeScore: 0.98, cancellationRate: 0.01,
+    location: { lat: 24.809, lng: 67.051 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_29', name: 'Apex Physics & Math Academy',
+    skills: ['tutor'], baseRate: 2000, rating: 4.9, reviewsCount: 80,
+    onTimeScore: 0.98, cancellationRate: 0.01,
+    location: { lat: 24.816, lng: 67.054 },
+    isOnline: true,
+  },
+  {
+    uid: 'p_30', name: 'Precision Auto Tune-up',
+    skills: ['mechanic'], baseRate: 1500, rating: 4.7, reviewsCount: 68,
+    onTimeScore: 0.95, cancellationRate: 0.03,
+    location: { lat: 24.827, lng: 67.060 },
+    isOnline: true,
   }
 ];
 
 export async function seedProvidersIfNeeded() {
   try {
-    const q = await getDocs(collection(db, 'providers'));
-    if (q.empty) {
-      console.log('[SEEDER] No providers found in Firestore. Seeding starting...');
-      for (const p of PROVIDERS) {
-        const ref = doc(db, 'providers', p.uid);
+    console.log('[SEEDER] Checking and seeding missing providers...');
+    let seededCount = 0;
+    for (const p of PROVIDERS) {
+      const ref = doc(db, 'providers', p.uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
         await setDoc(ref, {
           ...p,
           _synthetic: true,
           createdAt: new Date().toISOString(),
         });
+        seededCount++;
       }
-      console.log('[SEEDER] Successfully seeded 16 providers.');
+    }
+    if (seededCount > 0) {
+      console.log(`[SEEDER] Successfully seeded ${seededCount} new providers.`);
     } else {
-      console.log('[SEEDER] Providers already exist in Firestore.');
+      console.log('[SEEDER] All providers are already seeded.');
     }
   } catch (error) {
     console.error('[SEEDER] Seeding failed:', error);
