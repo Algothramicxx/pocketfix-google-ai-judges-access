@@ -107,6 +107,7 @@ export const ur = {
     navigation: {
       explore: "تلاش کریں",
       aiChat: "مصنوعی ذہانت چیٹ",
+      aiFix: "فکس اٹ اے آئی",
       bookings: "آرڈرز",
       messages: "پیغامات",
       aiLogs: "لاگز",
@@ -813,7 +814,8 @@ export const ur = {
         jobHistory: "کام کی تاریخ",
         earningsReport: "آمدنی کی رپورٹ",
         customerReviews: "کسٹمر ریویوز",
-        alertsDisputes: "شکایات اور الرٹس"
+        alertsDisputes: "شکایات اور الرٹس",
+        aiLogs: "اے آئی لاگز"
       }
     }
   }

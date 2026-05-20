@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Linking
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Linking, Image
 } from 'react-native';
 import { doc, onSnapshot, updateDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -175,6 +175,7 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
 
   const isCompleted = booking.status === 'completed';
   const isCancellable = ['requested', 'dispatched', 'accepted'].includes(booking.status);
+  const esc = booking.escalationContext || booking.parsedIntent?.escalationContext;
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
@@ -272,6 +273,102 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
             </View>
           )}
         </View>
+
+        {/* AI Hybrid Assist Console */}
+        {esc ? (
+          <View style={{ marginBottom: Spacing.lg }}>
+            <Text style={[styles.sectionHeader, { textAlign: textAlignment }]}>
+              🤖 {t('bookingDetails.aiAssistConsole', { defaultValue: 'AI Assisted Repair Console' })}
+            </Text>
+            <View style={[styles.detailsCard, styles.aiConsoleCard]}>
+              {/* Glowing Header Badges */}
+              <View style={[styles.rowBetween, { marginBottom: Spacing.md, flexDirection: flexDirection }]}>
+                <View style={styles.aiBadge}>
+                  <Text style={styles.aiBadgeText}>🤖 AI TELEMETRY ACTIVE</Text>
+                </View>
+                <View style={[styles.riskBadge, { backgroundColor: esc.riskLevel === 'high' ? Colors.errorBg : esc.riskLevel === 'medium' ? Colors.warningBg : Colors.successBg }]}>
+                  <Text style={[styles.riskBadgeText, { color: esc.riskLevel === 'high' ? Colors.error : esc.riskLevel === 'medium' ? Colors.warning : Colors.success }]}>
+                    {(esc.riskLevel || 'medium').toUpperCase()} RISK
+                  </Text>
+                </View>
+              </View>
+
+              {/* Title & Before Image */}
+              <Text style={[styles.aiIssueTitle, { textAlign: textAlignment }]}>{esc.title || 'Visual Repair Session'}</Text>
+              <Text style={[styles.aiDiagnosisText, { textAlign: textAlignment }]}>{esc.diagnosis || 'AI assisted home repair diagnosis.'}</Text>
+
+              {esc.beforeImage ? (
+                <View style={styles.beforeImageContainer}>
+                  <Image source={{ uri: esc.beforeImage }} style={styles.beforeImage} resizeMode="cover" />
+                  <View style={styles.beforeImageLabel}>
+                    <Text style={styles.beforeImageLabelText}>📷 ORIGINAL DIAGNOSIS PHOTO</Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Value Insight Banner */}
+              <View style={styles.insightBanner}>
+                <Text style={[styles.insightText, { textAlign: textAlignment }]}>
+                  💡 {role === 'customer' ? 'Your active' : 'Client attempted'} DIY session was escalated at Step {esc.currentStepIndex}. Completed {esc.completedSteps?.length || 0} step(s) before professional assistance was requested.
+                </Text>
+              </View>
+
+              {/* Tools Section */}
+              {esc.requiredTools && esc.requiredTools.length > 0 ? (
+                <View style={{ marginTop: Spacing.md, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+                  <Text style={styles.consoleSectionTitle}>🔧 Tools Gathered / Required</Text>
+                  <View style={[styles.toolsRow, { flexDirection: flexDirection }]}>
+                    {esc.requiredTools.map((tool: string, idx: number) => (
+                      <View key={idx} style={styles.toolPill}>
+                        <Text style={styles.toolPillText}>{tool}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Telemetry checklist */}
+              <View style={{ marginTop: Spacing.lg, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+                <Text style={styles.consoleSectionTitle}>📋 Step History Telemetry</Text>
+                
+                {/* Completed steps */}
+                {esc.completedSteps && esc.completedSteps.length > 0 ? (
+                  esc.completedSteps.map((stepStr: string, idx: number) => (
+                    <View key={`completed-${idx}`} style={[styles.telemetryRow, { flexDirection: flexDirection }]}>
+                      <Text style={styles.telemetryIcon}>✅</Text>
+                      <Text style={styles.telemetryTextApproved}>{stepStr}</Text>
+                    </View>
+                  ))
+                ) : null}
+
+                {/* Failed steps / Current struggle */}
+                {esc.failedSteps && esc.failedSteps.length > 0 ? (
+                  esc.failedSteps.map((stepStr: string, idx: number) => (
+                    <View key={`failed-${idx}`} style={[styles.telemetryRow, { flexDirection: flexDirection }]}>
+                      <Text style={styles.telemetryIcon}>⚠️</Text>
+                      <Text style={styles.telemetryTextFailed}>{stepStr}</Text>
+                    </View>
+                  ))
+                ) : null}
+
+                {(!esc.completedSteps || esc.completedSteps.length === 0) && (!esc.failedSteps || esc.failedSteps.length === 0) ? (
+                  <Text style={[styles.noTelemetryText, { textAlign: textAlignment }]}>No steps attempted yet. Session was escalated directly from diagnosis screen.</Text>
+                ) : null}
+              </View>
+
+              {/* Safety Precautions Alert */}
+              {esc.safetyPrecautions && esc.safetyPrecautions.length > 0 ? (
+                <View style={[styles.safetyBox, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+                  <Text style={styles.safetyBoxTitle}>⚠️ Critical Safety Advisories</Text>
+                  {esc.safetyPrecautions.map((prec: string, idx: number) => (
+                    <Text key={idx} style={[styles.safetyBoxText, { textAlign: textAlignment }]}>• {prec}</Text>
+                  ))}
+                </View>
+              ) : null}
+
+            </View>
+          </View>
+        ) : null}
 
         {/* Timeline stepper */}
         <Text style={[styles.sectionHeader, { textAlign: textAlignment }]}>{t('bookingDetails.processStepper')}</Text>
@@ -457,4 +554,148 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent', height: 40, alignItems: 'center', justifyContent: 'center',
   },
   disputeBtnText: { color: Colors.textMuted, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },
+  aiConsoleCard: {
+    borderColor: 'rgba(124, 58, 237, 0.3)',
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+  },
+  aiBadge: {
+    backgroundColor: Colors.primaryBg,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: Radius.sm,
+  },
+  aiBadgeText: {
+    color: Colors.primary,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  riskBadge: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: Radius.sm,
+  },
+  riskBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  aiIssueTitle: {
+    ...Typography.h3,
+    color: Colors.text,
+    marginTop: Spacing.sm,
+    fontWeight: '800',
+  },
+  aiDiagnosisText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  beforeImageContainer: {
+    marginTop: Spacing.md,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  beforeImage: {
+    width: '100%',
+    height: 160,
+  },
+  beforeImageLabel: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    paddingVertical: 4,
+    alignItems: 'center',
+  },
+  beforeImageLabelText: {
+    color: '#FFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  insightBanner: {
+    backgroundColor: Colors.bg,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    marginTop: Spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  insightText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    lineHeight: 16,
+  },
+  consoleSectionTitle: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: Colors.text,
+    marginBottom: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  toolsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+  },
+  toolPill: {
+    backgroundColor: Colors.borderLight,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: Radius.md,
+  },
+  toolPillText: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  telemetryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
+  telemetryIcon: {
+    fontSize: 14,
+  },
+  telemetryTextApproved: {
+    fontSize: 13,
+    color: Colors.success,
+    fontWeight: '600',
+  },
+  telemetryTextFailed: {
+    fontSize: 13,
+    color: Colors.warning,
+    fontWeight: '600',
+  },
+  noTelemetryText: {
+    fontSize: 12,
+    color: Colors.textMuted,
+    fontStyle: 'italic',
+  },
+  safetyBox: {
+    backgroundColor: Colors.errorBg,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    marginTop: Spacing.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.1)',
+  },
+  safetyBoxTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.error,
+    marginBottom: Spacing.xs,
+  },
+  safetyBoxText: {
+    fontSize: 11,
+    color: Colors.error,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
 });

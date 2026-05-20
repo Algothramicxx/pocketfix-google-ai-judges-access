@@ -202,6 +202,29 @@ export default function DrawerProvider({ children }: { children: React.ReactNode
                       <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.bookingHistory')}</Text>
                     </TouchableOpacity>
 
+                    {/* CUSTOMER GROUP: AI FIX & COMMUNITY */}
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.aiFixCommunity', 'AI Fix & Community')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('AIFixTab')}>
+                      <Text style={styles.menuIcon}>🔧</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.aiFixAssistant', 'AI Fix Assistant')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('MyFixes')}>
+                      <Text style={styles.menuIcon}>🛠️</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.myFixes', 'My Fixes History')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('CommunityFeed')}>
+                      <Text style={styles.menuIcon}>👥</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.community', 'Community Feed')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Leaderboard')}>
+                      <Text style={styles.menuIcon}>🏆</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.leaderboard', 'Leaderboard')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Traces')}>
+                      <Text style={styles.menuIcon}>⚡</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.aiLogs', 'AI Logs')}</Text>
+                    </TouchableOpacity>
+
                     {/* CUSTOMER GROUP 2: SUPPORT */}
                     <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.support')}</Text>
                     <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Dispute')}>

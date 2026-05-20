@@ -107,6 +107,7 @@ export const en = {
     navigation: {
       explore: "Explore",
       aiChat: "AI Chat",
+      aiFix: "FixIt AI",
       bookings: "Bookings",
       messages: "Messages",
       aiLogs: "AI Logs",
@@ -813,7 +814,8 @@ export const en = {
         jobHistory: "Job History",
         earningsReport: "Earnings Report",
         customerReviews: "Customer Reviews",
-        alertsDisputes: "Alerts & Disputes"
+        alertsDisputes: "Alerts & Disputes",
+        aiLogs: "AI Logs"
       }
     }
   }

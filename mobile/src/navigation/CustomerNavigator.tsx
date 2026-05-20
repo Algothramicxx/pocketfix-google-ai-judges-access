@@ -27,6 +27,18 @@ import ThemeScreen from '../screens/secondary/ThemeScreen';
 import ChatScreen from '../screens/secondary/ChatScreen';
 import BookingDetailsScreen from '../screens/secondary/BookingDetailsScreen';
 
+// AI Fix Screens
+import AIFixAssistantScreen from '../screens/customer/fix/AIFixAssistantScreen';
+import ImagePreviewScreen from '../screens/customer/fix/ImagePreviewScreen';
+import DiagnosisScreen from '../screens/customer/fix/DiagnosisScreen';
+import RepairStepsScreen from '../screens/customer/fix/RepairStepsScreen';
+import RepairCompletionScreen from '../screens/customer/fix/RepairCompletionScreen';
+import CreatePostScreen from '../screens/customer/fix/CreatePostScreen';
+import CommunityFeedScreen from '../screens/customer/fix/CommunityFeedScreen';
+import PostDetailsScreen from '../screens/customer/fix/PostDetailsScreen';
+import LeaderboardScreen from '../screens/customer/fix/LeaderboardScreen';
+import MyFixesScreen from '../screens/customer/fix/MyFixesScreen';
+
 // ─── Explore Stack ──────────────────────────────────────────────────────
 const ExploreStack = createNativeStackNavigator();
 function ExploreStackScreen() {
@@ -74,8 +86,30 @@ function AIChatStackScreen() {
       <AIChatStack.Screen name="AIChatMain" component={AIChatScreen} />
       <AIChatStack.Screen name="IntentConfirmation" component={IntentConfirmationScreen} />
       <AIChatStack.Screen name="Matching" component={MatchingScreen} />
+      <AIChatStack.Screen name="ProviderProfile" component={ProviderProfileScreen} />
       <AIChatStack.Screen name="Tracking" component={TrackingScreen} />
+      <AIChatStack.Screen name="BillingAddress" component={BillingAddressScreen} />
+      <AIChatStack.Screen name="Dispute" component={DisputeScreen} />
     </AIChatStack.Navigator>
+  );
+}
+
+// ─── AI Fix Stack ───────────────────────────────────────────────────────
+const AIFixStack = createNativeStackNavigator();
+function AIFixStackScreen() {
+  return (
+    <AIFixStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+      <AIFixStack.Screen name="AIFixAssistant" component={AIFixAssistantScreen} />
+      <AIFixStack.Screen name="ImagePreview" component={ImagePreviewScreen} />
+      <AIFixStack.Screen name="Diagnosis" component={DiagnosisScreen} />
+      <AIFixStack.Screen name="RepairSteps" component={RepairStepsScreen} />
+      <AIFixStack.Screen name="RepairCompletion" component={RepairCompletionScreen} />
+      <AIFixStack.Screen name="CreatePost" component={CreatePostScreen} />
+      <AIFixStack.Screen name="CommunityFeed" component={CommunityFeedScreen} />
+      <AIFixStack.Screen name="PostDetails" component={PostDetailsScreen} />
+      <AIFixStack.Screen name="Leaderboard" component={LeaderboardScreen} />
+      <AIFixStack.Screen name="MyFixes" component={MyFixesScreen} />
+    </AIFixStack.Navigator>
   );
 }
 
@@ -91,9 +125,9 @@ function CustomerTabNavigator() {
     >
       <Tab.Screen name="ExploreTab" component={ExploreStackScreen} />
       <Tab.Screen name="AIChatTab" component={AIChatStackScreen} />
+      <Tab.Screen name="AIFixTab" component={AIFixStackScreen} />
       <Tab.Screen name="BookingsTab" component={BookingsStackScreen} />
       <Tab.Screen name="MessagesTab" component={MessagesStackScreen} />
-      <Tab.Screen name="TracesTab" component={AgentTraceScreen} />
     </Tab.Navigator>
   );
 }
@@ -117,6 +151,12 @@ export default function CustomerNavigator() {
       <CustomerAppStack.Screen name="Profile" component={ProfileScreen} />
       <CustomerAppStack.Screen name="ChatScreen" component={ChatScreen} />
       <CustomerAppStack.Screen name="BookingDetails" component={BookingDetailsScreen} />
+
+      {/* AI Fix and Community screens for Drawer global routing */}
+      <CustomerAppStack.Screen name="MyFixes" component={MyFixesScreen} />
+      <CustomerAppStack.Screen name="CommunityFeed" component={CommunityFeedScreen} />
+      <CustomerAppStack.Screen name="Leaderboard" component={LeaderboardScreen} />
+      <CustomerAppStack.Screen name="Traces" component={AgentTraceScreen} />
     </CustomerAppStack.Navigator>
   );
 }

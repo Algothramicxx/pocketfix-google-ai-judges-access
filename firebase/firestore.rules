@@ -57,6 +57,12 @@ service cloud.firestore {
       allow write: if false; // System-only writes (Cloud Functions ignore security rules)
     }
 
+    // ── Agent Trace Sessions ──
+    match /agentTraceSessions/{sessionId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // System-only writes (Cloud Functions ignore security rules)
+    }
+
     // ── Notifications ──
     match /notifications/{notifId} {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
@@ -86,5 +92,53 @@ service cloud.firestore {
     match /otpVerifications/{email} {
       allow read, write: if false; // System-only (Cloud Functions bypass security rules)
     }
+
+    // ── Repair Sessions (AI Fix Assistant) ──
+    match /repairSessions/{sessionId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if false; // Cloud Functions only
+      allow update: if false; // Cloud Functions only
+      allow delete: if false;
+
+      // Steps subcollection
+      match /steps/{stepId} {
+        allow read: if isAuthenticated() &&
+          get(/databases/$(database)/documents/repairSessions/$(sessionId)).data.userId == request.auth.uid;
+        allow write: if false; // Cloud Functions only
+      }
+    }
+
+    // ── User Points (Gamification) ──
+    match /userPoints/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Leaderboard (public read) ──
+    match /leaderboard/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Community Posts ──
+    match /communityPosts/{postId} {
+      allow read: if isAuthenticated() && resource.data.deletedAt == null;
+      allow create: if false; // Cloud Functions only (guards completion check)
+      allow update: if false; // Cloud Functions only
+      allow delete: if false;
+
+      // Likes subcollection
+      match /likes/{likeId} {
+        allow read: if isAuthenticated();
+        allow write: if false; // Cloud Functions only
+      }
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow read: if isAuthenticated();
+        allow write: if false; // Cloud Functions only
+      }
+    }
   }
 }
+

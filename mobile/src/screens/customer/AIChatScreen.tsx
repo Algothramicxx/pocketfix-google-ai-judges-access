@@ -13,6 +13,7 @@ import {
   serverTimestamp, doc, updateDoc, getDocs, getDoc, deleteDoc
 } from 'firebase/firestore';
 import { useTranslation } from 'react-i18next';
+import { useDrawer } from '../../context/DrawerContext';
 
 interface Msg {
   id: string;
@@ -30,6 +31,7 @@ const QUICK_PROMPTS = [
 
 export default function AIChatScreen({ navigation, route }: any) {
   const { t, i18n } = useTranslation();
+  const { openDrawer } = useDrawer();
   const isUrdu = i18n.language === 'ur';
   const textAlignment = isUrdu ? 'right' : 'left';
 
@@ -515,9 +517,15 @@ export default function AIChatScreen({ navigation, route }: any) {
     <View style={styles.container}>
       {/* ── HEADER ── */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }, isUrdu && { flexDirection: 'row-reverse' }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
-          <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
-        </TouchableOpacity>
+        {navigation.canGoBack() ? (
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
+            <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={openDrawer} style={styles.backBtn} activeOpacity={0.7}>
+            <Text style={{ fontSize: 20, color: Colors.textSecondary, fontWeight: '700' }}>☰</Text>
+          </TouchableOpacity>
+        )}
         <View style={styles.headerTitleBox}>
           <Text style={styles.headerTitle}>{t('chat.title')}</Text>
           <View style={[styles.onlineBadge, isUrdu && { flexDirection: 'row-reverse' }]}>

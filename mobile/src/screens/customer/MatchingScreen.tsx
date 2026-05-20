@@ -210,10 +210,13 @@ export default function MatchingScreen({ route, navigation }: any) {
           name={topProvider.name}
           rating={topProvider.rating || 4.9}
           distance={topProvider.distance ? `${parseFloat(topProvider.distance).toFixed(1)} ${t('tracking.km')}` : `1.2 ${t('tracking.km')}`}
-          matchPercent={topProvider.matchScore || 98}
+          matchPercent={topProvider.score || topProvider.matchScore || 98}
           price={topProvider.price}
           reason={topProvider.reason || t('matching.topPickReason')}
           isTopPick
+          scoringBreakdown={topProvider.scoringBreakdown}
+          pricingBreakdown={topProvider.pricingBreakdown}
+          whyText={topProvider.whyText}
           onBook={() => handleBook(topProvider)}
           onViewProfile={() => navigation.navigate('ProviderProfile', { provider: topProvider })}
         />
@@ -230,9 +233,12 @@ export default function MatchingScreen({ route, navigation }: any) {
                 name={p.name}
                 rating={p.rating || 4.7}
                 distance={p.distance ? `${parseFloat(p.distance).toFixed(1)} ${t('tracking.km')}` : `2.5 ${t('tracking.km')}`}
-                matchPercent={p.matchScore || 88}
+                matchPercent={p.score || p.matchScore || 88}
                 price={p.price}
                 specialization={p.skills?.join(', ')}
+                scoringBreakdown={p.scoringBreakdown}
+                pricingBreakdown={p.pricingBreakdown}
+                whyText={p.whyText}
                 onBook={() => handleBook(p)}
                 onViewProfile={() => navigation.navigate('ProviderProfile', { provider: p })}
               />

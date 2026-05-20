@@ -24,6 +24,7 @@ export default function BillingAddressScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [hasInitialized, setHasInitialized] = useState(false);
 
   // Map Region State
   const [region, setRegion] = useState({
@@ -58,6 +59,28 @@ export default function BillingAddressScreen({ navigation }: any) {
             longitude: KARACHI_DHA_CENTER.longitude
           }]);
         }
+
+        // Center map and initialize picker states on first load
+        if (!hasInitialized) {
+          if (data.selectedAddress?.address) {
+            setSelectedAddress(data.selectedAddress.address);
+            if (data.selectedAddress.latitude && data.selectedAddress.longitude) {
+              const coords = {
+                latitude: data.selectedAddress.latitude,
+                longitude: data.selectedAddress.longitude,
+              };
+              setSelectedCoords(coords);
+              setRegion({
+                ...coords,
+                latitudeDelta: 0.015,
+                longitudeDelta: 0.015,
+              });
+            }
+          } else if (data.address) {
+            setSelectedAddress(data.address);
+          }
+          setHasInitialized(true);
+        }
       }
       setLoading(false);
     }, (err) => {
@@ -66,7 +89,7 @@ export default function BillingAddressScreen({ navigation }: any) {
     });
 
     return () => unsub();
-  }, [user]);
+  }, [user, hasInitialized]);
 
   // Request GPS Permissions and secure current location
   const triggerGPSLocate = async () => {
@@ -146,6 +169,36 @@ export default function BillingAddressScreen({ navigation }: any) {
       Alert.alert(t('map.locationSavedTitle'), t('map.locationSavedMsg', { label: labelTranslated }));
     } catch (e: any) {
       console.error("handleAddNewAddress failed:", e);
+      Alert.alert(t('common.error'), t('errors.somethingWentWrong') + ": " + e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Automatically save current map location as selected address and go back
+  const handleConfirmReturn = async () => {
+    if (!user?.uid) {
+      navigation.goBack();
+      return;
+    }
+    setSaving(true);
+    try {
+      const activeAddr = {
+        label: 'Active Dispatch',
+        address: selectedAddress,
+        city: 'Karachi, PK',
+        latitude: selectedCoords.latitude,
+        longitude: selectedCoords.longitude
+      };
+      
+      // Update the active dispatch location in the user's Firestore customer document
+      await setDoc(doc(db, 'customers', user.uid), {
+        selectedAddress: activeAddr
+      }, { merge: true });
+      
+      navigation.goBack();
+    } catch (e: any) {
+      console.error("handleConfirmReturn failed:", e);
       Alert.alert(t('common.error'), t('errors.somethingWentWrong') + ": " + e.message);
     } finally {
       setSaving(false);
@@ -293,7 +346,8 @@ export default function BillingAddressScreen({ navigation }: any) {
 
         <AppButton
           label={t('map.confirmReturnBtn')}
-          onPress={() => navigation.goBack()}
+          onPress={handleConfirmReturn}
+          loading={saving}
           style={{ marginTop: Spacing.xl, marginBottom: Spacing['3xl'] }}
         />
       </ScrollView>

@@ -69,10 +69,15 @@ export interface Booking {
 
 export type AgentName =
   | 'IntentAgent'
+  | 'VisionDiagnosisAgent'
+  | 'SafetyAgent'
   | 'MatchingAgent'
-  | 'Orchestrator'
+  | 'SchedulingAgent'
   | 'PricingAgent'
+  | 'BookingAgent'
   | 'RecoveryAgent'
+  | 'DisputeAgent'
+  | 'Orchestrator'
   | 'FallbackAgent'
   | 'ConflictResolutionAgent';
 
