@@ -1,11 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
-import { collection, query, where, onSnapshot, orderBy, doc, updateDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
+import { useTranslation } from 'react-i18next';
 
 export default function ProviderNotifications() {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const user = useAuthStore(state => state.user);
   const [activeTab, setActiveTab] = useState<'alerts' | 'disputes'>('alerts');
   const [evidenceName, setEvidenceName] = useState<string | null>(null);
@@ -50,18 +55,25 @@ export default function ProviderNotifications() {
   }, [user]);
 
   const handlePickEvidence = () => {
-    Alert.alert('Upload Dispute Evidence', 'Choose a verification document to counter the complaint:', [
-      { text: '📷 Before/After Work Photo', onPress: () => setEvidenceName('Work_Completion_Proof.jpg') },
-      { text: '🔧 Device Diagnostic Logs', onPress: () => setEvidenceName('AC_Pressure_Diagnostics.pdf') },
-      { text: '💬 Chat Logs Screenshot', onPress: () => setEvidenceName('Chat_Agreement_Capture.png') },
-      { text: 'Cancel', style: 'cancel' }
-    ]);
+    Alert.alert(
+      t('provider.uploadDisputeEvidenceTitle'),
+      t('provider.uploadDisputeEvidenceMsg'),
+      [
+        { text: t('provider.notifications.beforeAfterPhoto'), onPress: () => setEvidenceName('Work_Completion_Proof.jpg') },
+        { text: t('provider.notifications.deviceDiagnostics'), onPress: () => setEvidenceName('AC_Pressure_Diagnostics.pdf') },
+        { text: t('provider.notifications.chatScreenshot'), onPress: () => setEvidenceName('Chat_Agreement_Capture.png') },
+        { text: t('common.cancel'), style: 'cancel' }
+      ]
+    );
   };
 
   const handleSendResponse = async () => {
     if (!activeDispute) return;
     if (!responseText.trim()) {
-      Alert.alert('Response Required', 'Please enter a detailed response to submit your dispute case.');
+      Alert.alert(
+        t('provider.responseRequiredTitle'),
+        t('provider.responseRequiredMsg')
+      );
       return;
     }
     
@@ -74,27 +86,33 @@ export default function ProviderNotifications() {
         updatedAt: serverTimestamp(),
       });
       
-      Alert.alert('Dispute Submitted', 'Your counter-response and evidence have been uploaded. PocketFix AI Arbitration is now reviewing the file.');
+      Alert.alert(
+        t('provider.disputeSubmittedTitle'),
+        t('provider.disputeSubmittedMsg')
+      );
       setResponseText('');
       setEvidenceName(null);
       setActiveDispute(null);
     } catch (e) {
       console.error(e);
-      Alert.alert('Error', 'Failed to submit response.');
+      Alert.alert(
+        t('common.error'),
+        t('provider.submitResponseFailed')
+      );
     } finally {
       setSubmittingDispute(false);
     }
   };
 
   const timeAgo = (date: any) => {
-    if (!date) return 'Recently';
+    if (!date) return t('provider.jobs.justNow');
     const seconds = Math.floor((new Date().getTime() - (date.toDate ? date.toDate() : new Date(date)).getTime()) / 1000);
     let interval = seconds / 3600;
-    if (interval > 24) return Math.floor(interval / 24) + " days ago";
-    if (interval >= 1) return Math.floor(interval) + " hours ago";
+    if (interval > 24) return Math.floor(interval / 24) + " " + t('provider.notifications.daysAgo');
+    if (interval >= 1) return Math.floor(interval) + " " + t('provider.notifications.hoursAgo');
     interval = seconds / 60;
-    if (interval >= 1) return Math.floor(interval) + " mins ago";
-    return Math.floor(seconds) + " secs ago";
+    if (interval >= 1) return Math.floor(interval) + " " + t('provider.notifications.minsAgo');
+    return Math.floor(seconds) + " " + t('provider.notifications.secsAgo');
   };
 
   if (loading) {
@@ -107,21 +125,27 @@ export default function ProviderNotifications() {
 
   return (
     <ScrollView style={styles.bg} contentContainerStyle={styles.container}>
-      <Text style={styles.headerTitle}>Operations Control Center</Text>
+      <Text style={[styles.headerTitle, { textAlign: textAlignment }]}>
+        {t('provider.notifications.headerTitle')}
+      </Text>
 
       {/* Tabs */}
-      <View style={styles.tabRow}>
+      <View style={[styles.tabRow, isUrdu && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'alerts' && styles.tabActive]}
           onPress={() => setActiveTab('alerts')}
         >
-          <Text style={[styles.tabText, activeTab === 'alerts' && styles.tabTextActive]}>Alerts & Notifications</Text>
+          <Text style={[styles.tabText, activeTab === 'alerts' && styles.tabTextActive]}>
+            {t('provider.notifications.tabAlerts')}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'disputes' && styles.tabActive]}
           onPress={() => setActiveTab('disputes')}
         >
-          <Text style={[styles.tabText, activeTab === 'disputes' && styles.tabTextActive]}>Disputes & Support</Text>
+          <Text style={[styles.tabText, activeTab === 'disputes' && styles.tabTextActive]}>
+            {t('provider.notifications.tabDisputes')}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -130,7 +154,9 @@ export default function ProviderNotifications() {
           {alerts.length === 0 ? (
             <View style={{ padding: 40, alignItems: 'center', opacity: 0.6 }}>
                <Text style={{ fontSize: 40 }}>📭</Text>
-               <Text style={{ color: Colors.textSecondary, marginTop: 10 }}>No new notifications</Text>
+               <Text style={{ color: Colors.textSecondary, marginTop: 10 }}>
+                 {t('provider.notifications.noNewAlerts')}
+               </Text>
             </View>
           ) : (
             alerts.map((alert) => {
@@ -151,16 +177,18 @@ export default function ProviderNotifications() {
 
               return (
                 <View key={alert.id} style={[styles.alertCard, { borderLeftWidth: 4, borderLeftColor: priorityColor }]}>
-                  <View style={styles.alertHeaderRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-                      <Text style={styles.alertTitle}>{alert.title || 'Notification'}</Text>
+                  <View style={[styles.alertHeaderRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+                    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }, isUrdu && { flexDirection: 'row-reverse' }]}>
+                      <Text style={[styles.alertTitle, { textAlign: textAlignment }]}>
+                        {alert.title || t('provider.notifications.headerTitle')}
+                      </Text>
                     </View>
                     <Text style={styles.alertTime}>{timeAgo(alert.createdAt)}</Text>
                   </View>
-                  <View style={{ alignSelf: 'flex-start', backgroundColor: priorityBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginTop: 4, marginBottom: 4 }}>
+                  <View style={[{ alignSelf: isUrdu ? 'flex-end' : 'flex-start', backgroundColor: priorityBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginTop: 4, marginBottom: 4 }]}>
                     <Text style={{ fontSize: 9, fontWeight: '800', color: priorityColor }}>{priorityText}</Text>
                   </View>
-                  <Text style={styles.alertBody}>{alert.body}</Text>
+                  <Text style={[styles.alertBody, { textAlign: textAlignment }]}>{alert.body}</Text>
                 </View>
               );
             })
@@ -172,32 +200,42 @@ export default function ProviderNotifications() {
           {!activeDispute ? (
             <View style={{ padding: 40, alignItems: 'center', opacity: 0.6 }}>
                <Text style={{ fontSize: 40 }}>✅</Text>
-               <Text style={{ color: Colors.textSecondary, marginTop: 10 }}>No active customer disputes</Text>
+               <Text style={{ color: Colors.textSecondary, marginTop: 10 }}>
+                 {t('provider.notifications.noActiveDisputes')}
+               </Text>
             </View>
           ) : (
             <>
               <View style={styles.complaintCard}>
-                <View style={styles.complaintHeader}>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: Colors.error }}>🔴 Escalated Customer Complaint</Text>
-                  <Text style={{ fontSize: 10, color: Colors.textMuted }}>Case Ref: #{activeDispute.id.substring(0,6)}</Text>
+                <View style={[styles.complaintHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: Colors.error }}>
+                    {t('provider.notifications.escalatedComplaint')}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: Colors.textMuted }}>
+                    {t('provider.notifications.caseRef', { id: activeDispute.id.substring(0,6) })}
+                  </Text>
                 </View>
-                <Text style={styles.complaintText}>
-                  Client <Text style={{ fontWeight: '700' }}>{activeDispute.customerName || 'Customer'}</Text> flagged a dispute. Reason: <Text style={{ fontStyle: 'italic' }}>"{activeDispute.reason || 'Service dissatisfaction'}"</Text>
+                <Text style={[styles.complaintText, { textAlign: textAlignment }]}>
+                  {t('provider.notifications.flaggedDispute', { name: activeDispute.customerName || t('booking.customer'), reason: activeDispute.reason || t('disputes.otherDesc') })}
                 </Text>
                 <View style={styles.aiArbitrationTag}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: Colors.info }}>🤖 PocketFix AI Arbitrator Insights:</Text>
-                  <Text style={{ fontSize: 11, color: Colors.textSecondary, marginTop: 4 }}>
-                    {activeDispute.aiInsights || 'Please provide your evidence and detailed response so AI can mediate.'}
+                  <Text style={[{ fontSize: 11, fontWeight: '700', color: Colors.info }, { textAlign: textAlignment }]}>
+                    {t('provider.notifications.aiArbitratorInsights')}
+                  </Text>
+                  <Text style={[{ fontSize: 11, color: Colors.textSecondary, marginTop: 4 }, { textAlign: textAlignment }]}>
+                    {activeDispute.aiInsights || t('provider.notifications.aiDefaultAdvice')}
                   </Text>
                 </View>
               </View>
 
               {/* Form */}
-              <Text style={styles.subTitle}>Submit Your Counter-Response</Text>
+              <Text style={[styles.subTitle, { textAlign: textAlignment }]}>
+                {t('provider.notifications.counterTitle')}
+              </Text>
               <View style={styles.responseForm}>
                 <TextInput
-                  style={styles.textInput}
-                  placeholder="Provide a detailed explanation of the diagnostics conducted and fix performed..."
+                  style={[styles.textInput, { textAlign: textAlignment }]}
+                  placeholder={t('provider.notifications.textInputPlaceholder')}
                   value={responseText}
                   onChangeText={setResponseText}
                   multiline
@@ -209,18 +247,22 @@ export default function ProviderNotifications() {
                 <TouchableOpacity style={styles.uploadBox} onPress={handlePickEvidence}>
                   <Text style={{ fontSize: 24, marginBottom: 4 }}>📄</Text>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.primary }}>
-                    {evidenceName ? 'Change File Upload' : 'Upload Verification Evidence'}
+                    {evidenceName ? t('provider.notifications.changeFileUpload') : t('provider.notifications.uploadEvidenceBtn')}
                   </Text>
                   <Text style={{ fontSize: 10, color: Colors.textMuted, marginTop: 2 }}>
-                    {evidenceName ? `Selected: ${evidenceName}` : 'Support photos, logs, or diagnostic reports'}
+                    {evidenceName ? t('provider.notifications.selectedFile', { file: evidenceName }) : t('provider.notifications.uploadEvidenceHint')}
                   </Text>
                 </TouchableOpacity>
 
                 {evidenceName && (
-                  <View style={styles.selectedFileCard}>
-                    <Text style={{ fontSize: 12, color: Colors.textSecondary, flex: 1 }}>📎 {evidenceName}</Text>
+                  <View style={[styles.selectedFileCard, isUrdu && { flexDirection: 'row-reverse' }]}>
+                    <Text style={[{ fontSize: 12, color: Colors.textSecondary, flex: 1 }, { textAlign: textAlignment }]}>
+                      📎 {evidenceName}
+                    </Text>
                     <TouchableOpacity onPress={() => setEvidenceName(null)}>
-                      <Text style={{ fontSize: 12, color: Colors.error, fontWeight: '700' }}>✕ Remove</Text>
+                      <Text style={{ fontSize: 12, color: Colors.error, fontWeight: '700' }}>
+                        {t('disputes.removeBtn')}
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -231,7 +273,7 @@ export default function ProviderNotifications() {
                   disabled={submittingDispute}
                 >
                   <Text style={styles.submitBtnText}>
-                    {submittingDispute ? 'Uploading Documents...' : 'Submit Response to AI Panel'}
+                    {submittingDispute ? t('provider.notifications.uploadingStatus') : t('provider.notifications.submitToAiPanel')}
                   </Text>
                 </TouchableOpacity>
               </View>

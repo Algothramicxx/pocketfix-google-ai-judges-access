@@ -13,6 +13,7 @@ export interface UserProfile {
   onboardingCompleted: boolean;
   profileCompleted: boolean;
   otpVerified?: boolean;
+  preferredLanguage?: 'en' | 'ur' | 'roman';
   createdAt?: any;
   updatedAt?: any;
 }
@@ -29,6 +30,7 @@ interface AuthState {
   setOnboardingCompleted: () => void;
   setProfileCompleted: () => void;
   setOtpVerified: () => void;
+  setPreferredLanguage: (lang: 'en' | 'ur' | 'roman') => void;
   setAuthLoading: (val: boolean) => void;
   // Firestore helpers
   createUserDoc: (uid: string, data: Partial<UserProfile>) => Promise<void>;
@@ -62,6 +64,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setOtpVerified: () =>
     set((state) => ({
       user: state.user ? { ...state.user, otpVerified: true } : null,
+    })),
+  setPreferredLanguage: (lang) =>
+    set((state) => ({
+      user: state.user ? { ...state.user, preferredLanguage: lang } : null,
     })),
   setAuthLoading: (val) => set({ authLoading: val }),
 

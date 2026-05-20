@@ -12,6 +12,7 @@ import ChatModal from '../../components/ChatModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
 import { KARACHI_DHA_CENTER } from '../../lib/locationUtils';
+import { useTranslation } from 'react-i18next';
 
 const TIMELINE = [
   { key: 'requested', label: 'Request Logged', icon: '📋', phase: 'OBSERVE' },
@@ -24,6 +25,10 @@ const TIMELINE = [
 const STATUS_ORDER = TIMELINE.map((t) => t.key);
 
 export default function TrackingScreen({ route, navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const [booking, setBooking] = useState<any>(null);
   const [status, setStatus] = useState('requested');
   const bookingId = route.params?.bookingId || 'mock_b1';
@@ -66,11 +71,11 @@ export default function TrackingScreen({ route, navigation }: any) {
       });
       await updateDoc(doc(db, 'bookings', bookingId), { status: 'reviewed' });
       setReviewModalVisible(false);
-      Alert.alert("Success 🎉", "Thank you for rating your service!");
+      Alert.alert(t('common.success', 'Success 🎉'), t('tracking.ratingSuccess', 'Thank you for rating your service!'));
       navigation.navigate('ExploreTab');
     } catch (e: any) {
       console.error(e);
-      Alert.alert("Error", "Could not submit review: " + e.message);
+      Alert.alert(t('errors.somethingWentWrong', 'Error'), t('tracking.submitReviewError', 'Could not submit review: ') + e.message);
     } finally {
       setSubmittingReview(false);
     }
@@ -170,11 +175,11 @@ export default function TrackingScreen({ route, navigation }: any) {
   if (isFallback) {
     return (
       <View style={[styles.bg, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
+        <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7} style={styles.backBtn}>
-            <Text style={styles.backArrow}>←</Text>
+            <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>AI Recovery Engine</Text>
+          <Text style={styles.headerTitle}>{t('tracking.aiRecoveryEngine', 'AI Recovery Engine')}</Text>
           <View style={{ width: 28 }} />
         </View>
         
@@ -182,60 +187,60 @@ export default function TrackingScreen({ route, navigation }: any) {
           <View style={styles.fallbackIcon}>
             <Animated.Text style={{ fontSize: 44, opacity: pulseAnim }}>🔄</Animated.Text>
           </View>
-          <Text style={styles.fallbackTitle}>Orchestrator Self-Healing</Text>
-          <Text style={styles.fallbackSub}>Original provider declined. Instigating backup candidates...</Text>
+          <Text style={[styles.fallbackTitle, { textAlign: textAlignment }]}>{t('tracking.orchestratorSelfHealing', 'Orchestrator Self-Healing')}</Text>
+          <Text style={[styles.fallbackSub, { textAlign: textAlignment }]}>{t('tracking.providerDeclinedRecovering', 'Original provider declined. Instigating backup candidates...')}</Text>
 
           {/* Stepper Pipeline */}
-          <View style={styles.pipelineRow}>
+          <View style={[styles.pipelineRow, isUrdu && { flexDirection: 'row-reverse' }]}>
             {['OBSERVE', 'REASON', 'RECOVER'].map((p, i) => (
-              <View key={p} style={styles.pipeItem}>
+              <View key={p} style={[styles.pipeItem, isUrdu && { flexDirection: 'row-reverse' }]}>
                 <View style={[styles.pipeChip, i === 2 && { backgroundColor: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239, 68, 68, 0.2)' }]}>
-                  <Text style={[styles.pipeText, i === 2 && { color: '#EF4444' }]}>{p}</Text>
+                  <Text style={[styles.pipeText, i === 2 && { color: '#EF4444' }]}>{t('tracking.phases.' + p.toLowerCase(), p)}</Text>
                 </View>
-                {i < 2 && <Text style={{ color: Colors.textMuted, marginHorizontal: 6, fontWeight: '800' }}>→</Text>}
+                {i < 2 && <Text style={{ color: Colors.textMuted, marginHorizontal: 6, fontWeight: '800' }}>{isUrdu ? '←' : '→'}</Text>}
               </View>
             ))}
           </View>
 
           {/* System Telemetry Logs */}
           <View style={styles.logCard}>
-            <Text style={styles.logTitle}>● Live Telemetry Logs</Text>
-            <View style={styles.logEntry}>
+            <Text style={[styles.logTitle, { textAlign: textAlignment }]}>{t('tracking.liveTelemetryLogs', '● Live Telemetry Logs')}</Text>
+            <View style={[styles.logEntry, isUrdu && { flexDirection: 'row-reverse' }]}>
               <View style={[styles.logDot, { backgroundColor: Colors.error }]} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.logText}>Provider match rejected/timed out. Failover process initiated.</Text>
-                <Text style={styles.logTime}>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text>
+                <Text style={[styles.logText, { textAlign: textAlignment }]}>{t('tracking.matchRejectedFailover', 'Provider match rejected/timed out. Failover process initiated.')}</Text>
+                <Text style={[styles.logTime, { textAlign: textAlignment }]}>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text>
               </View>
             </View>
-            <View style={styles.logEntry}>
+            <View style={[styles.logEntry, isUrdu && { flexDirection: 'row-reverse' }]}>
               <View style={[styles.logDot, { backgroundColor: Colors.primary }]} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.logText}>Rerouting matchmaking query to next top-ranked local provider...</Text>
-                <Text style={styles.logTime}>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text>
+                <Text style={[styles.logText, { textAlign: textAlignment }]}>{t('tracking.reroutingMatchmaking', 'Rerouting matchmaking query to next top-ranked local provider...')}</Text>
+                <Text style={[styles.logTime, { textAlign: textAlignment }]}>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text>
               </View>
             </View>
           </View>
 
           {/* Backup Candidates Analysis Card */}
           <View style={styles.candidateCard}>
-            <Text style={styles.candidateTitle}>Dynamic Candidate Evaluation</Text>
+            <Text style={[styles.candidateTitle, { textAlign: textAlignment }]}>{t('tracking.dynamicCandidateEvaluation', 'Dynamic Candidate Evaluation')}</Text>
             
-            <View style={styles.candidateRow}>
+            <View style={[styles.candidateRow, isUrdu && { flexDirection: 'row-reverse' }]}>
               <View style={styles.candAvatar}><Text style={styles.candAvatarText}>MT</Text></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.candName}>Michael T. (Mechanic)</Text>
-                <Text style={styles.candMeta}>85% match rank · 2.4 km</Text>
+                <Text style={[styles.candName, { textAlign: textAlignment }]}>{t('tracking.michaelMechanic')}</Text>
+                <Text style={[styles.candMeta, { textAlign: textAlignment }]}>{t('tracking.candMeta1')}</Text>
               </View>
-              <Text style={{ color: Colors.textMuted, fontSize: 13, fontWeight: '700' }}>Skipped</Text>
+              <Text style={{ color: Colors.textMuted, fontSize: 13, fontWeight: '700' }}>{t('tracking.skipped', 'Skipped')}</Text>
             </View>
             
-            <View style={[styles.candidateRow, styles.candSelected]}>
+            <View style={[styles.candidateRow, styles.candSelected, isUrdu && { flexDirection: 'row-reverse' }]}>
               <View style={[styles.candAvatar, { backgroundColor: Colors.primaryBg }]}><Text style={[styles.candAvatarText, { color: Colors.primaryDark }]}>SK</Text></View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.candName, { color: Colors.primaryDark }]}>Sarah Khan (AC Specialist)</Text>
-                <Text style={[styles.candMeta, { color: Colors.primary }]}>98% match rank · 1.2 km</Text>
+                <Text style={[styles.candName, { color: Colors.primaryDark, textAlign: textAlignment }]}>{t('tracking.sarahAcSpecialist')}</Text>
+                <Text style={[styles.candMeta, { color: Colors.primary, textAlign: textAlignment }]}>{t('tracking.candMeta2')}</Text>
               </View>
-              <Text style={{ color: Colors.success, fontWeight: '900', fontSize: 13 }}>SELECTED</Text>
+              <Text style={{ color: Colors.success, fontWeight: '900', fontSize: 13 }}>{t('tracking.selected', 'SELECTED')}</Text>
             </View>
           </View>
           
@@ -244,12 +249,12 @@ export default function TrackingScreen({ route, navigation }: any) {
             activeOpacity={0.8}
             onPress={() => {
               Alert.alert(
-                "Cancel Request",
-                "Are you sure you want to cancel? PocketFix dispatch operations are free, but high cancel rates lower priority dispatcher standing.",
+                t('tracking.cancelConfirmTitle', 'Cancel Request'),
+                t('tracking.cancelConfirmMsg', 'Are you sure you want to cancel? PocketFix dispatch operations are free, but high cancel rates lower priority dispatcher standing.'),
                 [
-                  { text: "Keep Matching", style: "cancel" },
+                  { text: t('tracking.keepMatching', 'Keep Matching'), style: "cancel" },
                   { 
-                    text: "Yes, Cancel", 
+                    text: t('tracking.yesCancel', 'Yes, Cancel'), 
                     style: "destructive",
                     onPress: async () => {
                       if (bookingId !== 'mock_b1') {
@@ -264,7 +269,7 @@ export default function TrackingScreen({ route, navigation }: any) {
               );
             }}
           >
-            <Text style={styles.cancelRequestText}>Cancel Matching Request</Text>
+            <Text style={styles.cancelRequestText}>{t('tracking.cancelMatching', 'Cancel Matching Request')}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -276,11 +281,11 @@ export default function TrackingScreen({ route, navigation }: any) {
   // ─── Normal Tracking View ───
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7} style={styles.backBtn}>
-          <Text style={styles.backArrow}>←</Text>
+          <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Match Progress</Text>
+        <Text style={styles.headerTitle}>{t('tracking.matchProgress', 'Match Progress')}</Text>
         <StatusChip status={status} size="sm" />
       </View>
 
@@ -301,8 +306,8 @@ export default function TrackingScreen({ route, navigation }: any) {
                   latitude: booking.customerLocation.lat,
                   longitude: booking.customerLocation.lng
                 }}
-                title="Your Home Address"
-                description="Specialist Destination Pin"
+                title={t('tracking.homeAddress', 'Your Home Address')}
+                description={t('tracking.specialistDestinationPin', 'Specialist Destination Pin')}
               >
                 <View style={styles.destinationIcon}>
                   <Text style={{ fontSize: 18 }}>🏠</Text>
@@ -316,8 +321,8 @@ export default function TrackingScreen({ route, navigation }: any) {
                     latitude: booking.providerLocation.lat,
                     longitude: booking.providerLocation.lng
                   }}
-                  title={booking.providerName || "Helper"}
-                  description="Technician live location"
+                  title={booking.providerName || t('tracking.helper', 'Helper')}
+                  description={t('tracking.technicianLiveLocation', 'Technician live location')}
                 >
                   <View style={styles.providerMarkerPin}>
                     <Text style={{ fontSize: 18 }}>🚗</Text>
@@ -341,11 +346,11 @@ export default function TrackingScreen({ route, navigation }: any) {
             {/* Map Overlay HUD */}
             <View style={styles.mapHud}>
               <Text style={styles.hudTitle}>
-                {status === 'en_route' ? '🚗 EN ROUTE' : status === 'in_progress' ? '🔧 WORKING' : '📡 DISPATCHED'}
+                {status === 'en_route' ? '🚗 ' + t('tracking.enRouteUpper', 'EN ROUTE') : status === 'in_progress' ? '🔧 ' + t('tracking.workingUpper', 'WORKING') : '📡 ' + t('tracking.dispatchedUpper', 'DISPATCHED')}
               </Text>
               {status === 'en_route' && (
                 <Text style={styles.hudSub}>
-                  Remaining: {booking.distance?.toFixed(1) || '0.8'} km · {booking.eta || '12'} mins
+                  {t('tracking.remainingEta', 'Remaining: {{distance}} km · {{eta}} mins', { distance: booking.distance?.toFixed(1) || '0.8', eta: booking.eta || '12' })}
                 </Text>
               )}
             </View>
@@ -358,39 +363,101 @@ export default function TrackingScreen({ route, navigation }: any) {
             {status === 'completed' ? '🎉' : status === 'en_route' ? '🚗' : status === 'in_progress' ? '🛠️' : '📡'}
           </Text>
           <Text style={styles.statusTitle}>
-            {status === 'completed' ? 'Service Completed!' :
-             status === 'en_route' ? 'Provider en route' :
-             status === 'in_progress' ? 'Repairs in progress' : 'AI matchmaking active...'}
+            {status === 'completed' ? t('tracking.serviceCompleted', 'Service Completed!') :
+             status === 'en_route' ? t('tracking.providerEnRoute', 'Provider en route') :
+             status === 'in_progress' ? t('tracking.repairsInProgress', 'Repairs in progress') : t('tracking.aiMatchmakingActive', 'AI matchmaking active...')}
           </Text>
           <Text style={styles.statusSubtitle}>
-            {status === 'completed' ? 'Please rate your technician helper below.' :
-             status === 'en_route' ? `Technician is driving along the route coordinate path. ETA: ~${booking?.eta || 12} mins.` :
-             status === 'in_progress' ? 'Technician is addressing your issues.' : 'Orchestration dispatcher securing matches.'}
+            {status === 'completed' ? t('tracking.rateHelperBelow', 'Please rate your technician helper below.') :
+             status === 'en_route' ? t('tracking.providerDrivingEta', 'Technician is driving along the route coordinate path. ETA: ~{{eta}} mins.', { eta: booking?.eta || 12 }) :
+             status === 'in_progress' ? t('tracking.providerWorking', 'Technician is addressing your issues.') : t('tracking.securingMatches', 'Orchestration dispatcher securing matches.')}
           </Text>
           {!['completed', 'cancelled_system', 'cancelled'].includes(status) && (
-            <View style={styles.liveRow}>
+            <View style={[styles.liveRow, isUrdu && { flexDirection: 'row-reverse' }]}>
               <ActivityIndicator size="small" color={Colors.primary} />
-              <Text style={styles.liveText}>GPS TELEMETRY ACTIVE</Text>
+              <Text style={styles.liveText}>{t('tracking.gpsActive', 'GPS TELEMETRY ACTIVE')}</Text>
             </View>
           )}
         </View>
 
+        {/* Dynamic Communication Hub / Active Chat Center Card */}
+        {!['completed', 'cancelled_system', 'cancelled'].includes(status) && (
+          <View style={styles.commHubCard}>
+            <View style={[styles.commHubHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.commHubTitle}>{t('tracking.activeChatCenter', '💬 Active Chat Center')}</Text>
+              <View style={[
+                styles.commStatusBadge,
+                !booking?.providerId ? styles.aiStatusBadge : styles.providerStatusBadge
+              ]}>
+                <Text style={[
+                  styles.commStatusText,
+                  !booking?.providerId ? { color: Colors.primaryDark } : { color: Colors.success }
+                ]}>
+                  {!booking?.providerId ? t('tracking.aiDispatcherActive', 'AI Dispatcher Active') : t('tracking.specialistAssigned', 'Specialist Assigned')}
+                </Text>
+              </View>
+            </View>
+            
+            <View style={styles.commHubBody}>
+              {!booking?.providerId ? (
+                <>
+                  <Text style={[styles.commHubSub, { textAlign: textAlignment }]}>
+                    {t('tracking.aiDispatcherBody', 'Your dispatch is running! Initiate a chat with our AI Orchestration Dispatcher to adjust target details, specify custom issues, or request booking changes.')}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.commHubBtnPrimary}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate('AIChat', {
+                      prefill: isUrdu
+                        ? `میری فعال بکنگ #${bookingId?.slice(-6).toUpperCase()} (${t('home.serviceList.' + (booking?.serviceType || 'Service').toLowerCase().replace(' ', '_'), booking?.serviceType)}) کے بارے میں: `
+                        : `Regarding my active booking #${bookingId?.slice(-6).toUpperCase()} (${(booking?.serviceType || 'Service').replace(/_/g, ' ')}): `
+                    })}
+                  >
+                    <Text style={styles.commHubBtnText}>{t('chat.chatAiDispatcher', 'Chat with AI Dispatcher 🤖')}</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.commHubSub, { textAlign: textAlignment }]}>
+                    {t('tracking.specialistMatchedBody', 'Technician helper matched! You can now communicate directly with your assigned specialist technician to coordinate timeline logistics, access notes, or discuss your repair.')}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.commHubBtnPrimary, styles.commHubBtnSuccess]}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate('ChatScreen', {
+                      bookingId,
+                      otherUserId: booking?.providerId,
+                      otherUserRole: 'provider'
+                    })}
+                  >
+                    <Text style={styles.commHubBtnText}>{t('chat.chatWithSpecialistName', 'Chat with {{name}} ⚡', { name: booking?.providerName || t('chat.chatWithSpecialist', 'Specialist Partner') })}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          </View>
+        )}
+
         {/* Assigned Provider Profile Card */}
         {booking?.providerId && (
-          <View style={styles.providerCard}>
+          <View style={[styles.providerCard, isUrdu && { flexDirection: 'row-reverse' }]}>
             <View style={styles.provAvatar}>
               <Text style={{ fontSize: 18, fontWeight: '900', color: Colors.primaryDark }}>
                 {(booking?.providerName || 'Partner').slice(0, 2).toUpperCase()}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.provTitle}>Assigned Helper</Text>
-              <Text style={styles.provName}>{booking?.providerName || 'Specialist Partner'}</Text>
-              <Text style={styles.provMeta}>⏱ ETA: ~{booking?.eta || 12} mins</Text>
+              <Text style={[styles.provTitle, { textAlign: textAlignment }]}>{t('tracking.assignedHelper', 'Assigned Helper')}</Text>
+              <Text style={[styles.provName, { textAlign: textAlignment }]}>{booking?.providerName || t('chat.chatWithSpecialist', 'Specialist Partner')}</Text>
+              <Text style={[styles.provMeta, { textAlign: textAlignment }]}>⏱ {t('tracking.eta', 'ETA')}: ~{booking?.eta || 12} {t('tracking.mins', 'mins')}</Text>
             </View>
             <TouchableOpacity 
               style={styles.chatCircle}
-              onPress={() => setChatVisible(true)}
+              onPress={() => navigation.navigate('ChatScreen', {
+                bookingId,
+                otherUserId: booking?.providerId,
+                otherUserRole: 'provider'
+              })}
               activeOpacity={0.8}
             >
               <Text style={{ fontSize: 18 }}>💬</Text>
@@ -398,14 +465,27 @@ export default function TrackingScreen({ route, navigation }: any) {
           </View>
         )}
 
+        {/* Dynamic Booking Details summary card block */}
+        <TouchableOpacity
+          style={[styles.detailsBlockBtn, isUrdu && { flexDirection: 'row-reverse' }]}
+          onPress={() => navigation.navigate('BookingDetails', { bookingId })}
+          activeOpacity={0.85}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.detailsBlockTitle, { textAlign: textAlignment }]}>{t('booking.bookingDetails', 'View Service Details')}</Text>
+            <Text style={[styles.detailsBlockSub, { textAlign: textAlignment }]}>{t('tracking.serviceDetailsSub', 'Address coordinates, itemized price & lifecycle receipts')}</Text>
+          </View>
+          <Text style={styles.detailsBlockArrow}>{isUrdu ? '← 📋' : '📋 →'}</Text>
+        </TouchableOpacity>
+
         {/* Timeline stepper */}
-        <Text style={styles.timelineHeader}>Match Resolution Timeline</Text>
+        <Text style={[styles.timelineHeader, { textAlign: textAlignment }]}>{t('tracking.matchResolutionTimeline', 'Match Resolution Timeline')}</Text>
         <View style={styles.timelineContainer}>
           {TIMELINE.map((step, i) => {
             const reached = i <= currentIdx;
             const current = STATUS_ORDER[i] === status;
             return (
-              <View key={step.key} style={styles.tlStep}>
+              <View key={step.key} style={[styles.tlStep, isUrdu && { flexDirection: 'row-reverse' }]}>
                 <View style={styles.tlLeft}>
                   <View style={[
                     styles.tlDot, 
@@ -418,14 +498,14 @@ export default function TrackingScreen({ route, navigation }: any) {
                   </View>
                   {i < TIMELINE.length - 1 && <View style={[styles.tlLine, reached && styles.tlLineActive]} />}
                 </View>
-                <View style={styles.tlContent}>
-                  <Text style={[styles.tlLabel, reached ? styles.tlLabelActive : styles.tlLabelInactive]}>
-                    {step.label}
+                <View style={[styles.tlContent, isUrdu ? { paddingRight: Spacing.md, paddingLeft: 0 } : { paddingLeft: Spacing.md }]}>
+                  <Text style={[styles.tlLabel, reached ? styles.tlLabelActive : styles.tlLabelInactive, { textAlign: textAlignment }]}>
+                    {t('tracking.steps.' + step.key, step.label)}
                   </Text>
-                  {current && <Text style={styles.tlSub}>Currently active step...</Text>}
+                  {current && <Text style={[styles.tlSub, { textAlign: textAlignment }]}>{t('tracking.activeStep', 'Currently active step...')}</Text>}
                 </View>
                 <View style={styles.tlPhaseBadge}>
-                  <Text style={styles.tlPhase}>{step.phase}</Text>
+                  <Text style={styles.tlPhase}>{t('tracking.phases.' + step.phase.toLowerCase(), step.phase)}</Text>
                 </View>
               </View>
             );
@@ -434,21 +514,21 @@ export default function TrackingScreen({ route, navigation }: any) {
 
         {/* Action Controls */}
         <View style={{ marginTop: Spacing.xl }}>
-          {status === 'completed' && <AppButton label="Rate Service & Invoice ⭐" onPress={() => setReviewModalVisible(true)} />}
-          {status === 'cancelled_system' && <AppButton label="Try Another Search" onPress={() => navigation.navigate('ExploreTab')} />}
-          {status === 'cancelled' && <AppButton label="Back to Home" onPress={() => navigation.navigate('ExploreTab')} />}
+          {status === 'completed' && <AppButton label={t('tracking.rateServiceInvoice', 'Rate Service & Invoice ⭐')} onPress={() => setReviewModalVisible(true)} />}
+          {status === 'cancelled_system' && <AppButton label={t('tracking.tryAnotherSearch', 'Try Another Search')} onPress={() => navigation.navigate('ExploreTab')} />}
+          {status === 'cancelled' && <AppButton label={t('tracking.backToHome', 'Back to Home')} onPress={() => navigation.navigate('ExploreTab')} />}
           {!['completed', 'cancelled_system', 'cancelled'].includes(status) && (
             <TouchableOpacity
               style={styles.cancelBookingGhostBtn}
               activeOpacity={0.8}
               onPress={() => {
                 Alert.alert(
-                  "Cancel Booking",
-                  "Are you sure you want to cancel? Real-time partners are immediately freed for reassignment matches.",
+                  t('booking.cancelBooking', 'Cancel Booking'),
+                  t('booking.cancelConfirmMsg', 'Are you sure you want to cancel?'),
                   [
-                    { text: "No, Keep Match", style: "cancel" },
+                    { text: t('booking.keepMatching', 'No, Keep Match'), style: "cancel" },
                     { 
-                      text: "Yes, Cancel", 
+                      text: t('booking.yesCancel', 'Yes, Cancel'), 
                       style: "destructive",
                       onPress: async () => {
                         if (bookingId !== 'mock_b1') {
@@ -463,7 +543,7 @@ export default function TrackingScreen({ route, navigation }: any) {
                 );
               }}
             >
-              <Text style={styles.cancelBookingGhostText}>Cancel Matching Request</Text>
+              <Text style={styles.cancelBookingGhostText}>{t('tracking.cancelMatching', 'Cancel Matching Request')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -481,8 +561,8 @@ export default function TrackingScreen({ route, navigation }: any) {
         <View style={styles.modalOverlay}>
           <View style={styles.reviewContainer}>
             <View style={styles.reviewIndicator} />
-            <Text style={styles.modalTitle}>Rate Helper</Text>
-            <Text style={styles.modalSubtitle}>How was your repair resolution experience?</Text>
+            <Text style={styles.modalTitle}>{t('tracking.rateHelper', 'Rate Helper')}</Text>
+            <Text style={styles.modalSubtitle}>{t('tracking.rateHelperSub', 'How was your repair resolution experience?')}</Text>
 
             {/* Premium Star Selector */}
             <View style={styles.starRow}>
@@ -498,7 +578,7 @@ export default function TrackingScreen({ route, navigation }: any) {
             {/* Comment Area */}
             <TextInput
               style={styles.reviewInput}
-              placeholder="Describe your provider experience here (optional)..."
+              placeholder={t('tracking.commentPlaceholder', 'Describe your provider experience here (optional)...')}
               placeholderTextColor={Colors.textMuted}
               value={comment}
               onChangeText={setComment}
@@ -513,7 +593,7 @@ export default function TrackingScreen({ route, navigation }: any) {
                 disabled={submittingReview}
                 activeOpacity={0.8}
               >
-                <Text style={styles.cancelBtnText}>Skip</Text>
+                <Text style={styles.cancelBtnText}>{t('common.cancel', 'Skip')}</Text>
               </TouchableOpacity>
               
               <TouchableOpacity 
@@ -525,7 +605,7 @@ export default function TrackingScreen({ route, navigation }: any) {
                 {submittingReview ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Text style={styles.submitBtnText}>Submit Rating</Text>
+                  <Text style={styles.submitBtnText}>{t('tracking.submitRating', 'Submit Rating')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -613,6 +693,33 @@ const styles = StyleSheet.create({
     width: 40, height: 40, borderRadius: Radius.lg, backgroundColor: Colors.primaryBg,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.primaryMuted
   },
+  commHubCard: {
+    backgroundColor: Colors.surface, borderRadius: Radius.xl, padding: Spacing.lg,
+    borderWidth: 1.5, borderColor: Colors.primaryMuted, marginBottom: Spacing.xl, ...Shadows.sm,
+  },
+  commHubHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderBottomWidth: 1, borderBottomColor: Colors.borderLight, paddingBottom: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  commHubTitle: { fontSize: 13, fontWeight: '900', color: Colors.text },
+  commStatusBadge: {
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: Radius.sm,
+  },
+  aiStatusBadge: { backgroundColor: Colors.primaryBg },
+  providerStatusBadge: { backgroundColor: Colors.successBg },
+  commStatusText: { fontSize: 9, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 },
+  commHubBody: { gap: Spacing.sm },
+  commHubSub: { fontSize: 12, color: Colors.textSecondary, lineHeight: 18, fontWeight: '500' },
+  commHubBtnPrimary: {
+    backgroundColor: Colors.primary, paddingVertical: Spacing.md, borderRadius: Radius.lg,
+    alignItems: 'center', justifyContent: 'center', marginTop: Spacing.xs, ...Shadows.glow,
+  },
+  commHubBtnSuccess: {
+    backgroundColor: Colors.success,
+    shadowColor: Colors.success,
+  },
+  commHubBtnText: { color: '#FFF', fontSize: 13, fontWeight: '800' },
   
   // Timeline stepper
   timelineHeader: { fontSize: 15, fontWeight: '800', color: Colors.text, letterSpacing: -0.3, marginBottom: Spacing.lg },
@@ -725,4 +832,14 @@ const styles = StyleSheet.create({
   cancelBtnText: { fontSize: 13, fontWeight: '800', color: Colors.textSecondary },
   submitBtn: { backgroundColor: Colors.primary, ...Shadows.glow },
   submitBtnText: { fontSize: 13, fontWeight: '800', color: '#FFF' },
+
+  // Service summary card block style
+  detailsBlockBtn: {
+    backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg,
+    borderWidth: 1, borderColor: Colors.border, ...Shadows.sm, marginBottom: Spacing.xl,
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
+  },
+  detailsBlockTitle: { fontSize: 14, fontWeight: '800', color: Colors.text },
+  detailsBlockSub: { fontSize: 11, color: Colors.textMuted, marginTop: 2, fontWeight: '500' },
+  detailsBlockArrow: { fontSize: 14, fontWeight: '900', color: Colors.primary },
 });

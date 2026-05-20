@@ -12,8 +12,11 @@ import { doc, onSnapshot, updateDoc, setDoc, arrayUnion } from 'firebase/firesto
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
 import { KARACHI_DHA_CENTER, reverseGeocodeKarachi } from '../../lib/locationUtils';
+import { useTranslation } from 'react-i18next';
 
 export default function BillingAddressScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUr = i18n.language === 'ur';
   const insets = useSafeAreaInsets();
   const user = useAuthStore(state => state.user);
   
@@ -72,9 +75,9 @@ export default function BillingAddressScreen({ navigation }: any) {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert(
-          "Permission Denied 📍", 
-          "PocketFix uses your location to dispatch nearby repair specialists. Please enable location services in your system settings.",
-          [{ text: "Okay" }]
+          t('map.permissionDeniedTitle'), 
+          t('map.permissionDeniedMsg'),
+          [{ text: t('common.ok') }]
         );
         setLocating(false);
         return;
@@ -100,7 +103,7 @@ export default function BillingAddressScreen({ navigation }: any) {
       setSelectedAddress(addrStr);
     } catch (e: any) {
       console.warn(e);
-      Alert.alert("GPS Timeout", "Could not obtain coordinate lock. Defaulting to DHA Karachi sector.");
+      Alert.alert(t('map.gpsTimeoutTitle'), t('map.gpsTimeout'));
     } finally {
       setLocating(false);
     }
@@ -124,8 +127,10 @@ export default function BillingAddressScreen({ navigation }: any) {
     if (!user?.uid) return;
     setSaving(true);
     try {
+      const labelValue = addresses.length === 0 ? 'Home' : addresses.length === 1 ? 'Office' : `Saved Area ${addresses.length + 1}`;
+      const labelTranslated = addresses.length === 0 ? t('map.labelHome') : addresses.length === 1 ? t('map.labelOffice') : `Saved Area ${addresses.length + 1}`;
       const newAddr = {
-        label: addresses.length === 0 ? 'Home' : addresses.length === 1 ? 'Office' : `Saved Area ${addresses.length + 1}`,
+        label: labelValue,
         address: selectedAddress,
         city: 'Karachi, PK',
         latitude: selectedCoords.latitude,
@@ -138,10 +143,10 @@ export default function BillingAddressScreen({ navigation }: any) {
         selectedAddress: newAddr
       }, { merge: true });
       
-      Alert.alert("Location Saved 🎉", `${newAddr.label} added to your profile.`);
+      Alert.alert(t('map.locationSavedTitle'), t('map.locationSavedMsg', { label: labelTranslated }));
     } catch (e: any) {
       console.error("handleAddNewAddress failed:", e);
-      Alert.alert("Error", "Failed to save address: " + e.message);
+      Alert.alert(t('common.error'), t('errors.somethingWentWrong') + ": " + e.message);
     } finally {
       setSaving(false);
     }
@@ -170,14 +175,21 @@ export default function BillingAddressScreen({ navigation }: any) {
     }
   };
 
+  const getLabelText = (label: string, idx: number) => {
+    if (label === 'Home') return t('map.labelHome');
+    if (label === 'Office') return t('map.labelOffice');
+    if (label === 'Primary Address') return t('map.labelPrimary');
+    return label || `${t('map.markerTitle')} ${idx + 1}`;
+  };
+
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
       {/* Premium Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, isUr && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7} style={styles.backBtn}>
-          <Text style={styles.backArrow}>←</Text>
+          <Text style={styles.backArrow}>{isUr ? '→' : '←'}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Set Dispatch Location</Text>
+        <Text style={styles.headerTitle}>{t('map.headerTitle')}</Text>
         <View style={{ width: 28 }} />
       </View>
 
@@ -195,15 +207,15 @@ export default function BillingAddressScreen({ navigation }: any) {
               coordinate={selectedCoords}
               draggable
               onDragEnd={handleMarkerDragEnd}
-              title="Pin Location"
-              description="Drag me to adjust the dispatch address"
+              title={t('map.markerTitle')}
+              description={t('map.markerDesc')}
             />
           </MapView>
 
           {/* Coordinate Lock Banner */}
           <View style={styles.coordBar}>
             <Text style={styles.coordText}>
-              📡 Coordinates: {selectedCoords.latitude.toFixed(5)}° N, {selectedCoords.longitude.toFixed(5)}° E
+              {t('map.coordinates', { lat: selectedCoords.latitude.toFixed(5), lng: selectedCoords.longitude.toFixed(5) })}
             </Text>
           </View>
 
@@ -223,20 +235,20 @@ export default function BillingAddressScreen({ navigation }: any) {
         </View>
 
         {/* Selected Address Display Bar */}
-        <View style={styles.searchBar}>
-          <Text style={styles.searchIcon}>📍</Text>
-          <Text style={styles.searchPlaceholder} numberOfLines={1}>
-            {locating ? 'Securing GPS satellite lock...' : selectedAddress}
+        <View style={[styles.searchBar, isUr && { flexDirection: 'row-reverse' }]}>
+          <Text style={[styles.searchIcon, isUr && { marginLeft: 10, marginRight: 0 }]}>📍</Text>
+          <Text style={[styles.searchPlaceholder, isUr && { textAlign: 'right' }]} numberOfLines={1}>
+            {locating ? t('map.gpsLocating') : selectedAddress}
           </Text>
         </View>
 
         {/* Saved Addresses List */}
-        <Text style={styles.sectionTitle}>Saved Addresses</Text>
+        <Text style={[styles.sectionTitle, isUr && { textAlign: 'right' }]}>{t('map.savedAddresses')}</Text>
         {loading ? (
           <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
         ) : addresses.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyCardText}>No saved addresses. Position the pin on the map and tap "Save Map Location" below.</Text>
+            <Text style={[styles.emptyCardText, isUr && { textAlign: 'right' }]}>{t('map.noSavedAddresses')}</Text>
           </View>
         ) : (
           addresses.map((a, idx) => (
@@ -244,7 +256,8 @@ export default function BillingAddressScreen({ navigation }: any) {
               key={idx} 
               style={[
                 styles.addressCard,
-                selectedAddress === a.address && styles.selectedAddressCard
+                selectedAddress === a.address && styles.selectedAddressCard,
+                isUr && { flexDirection: 'row-reverse' }
               ]}
               onPress={() => handleQuickSelect(a)}
               activeOpacity={0.8}
@@ -253,12 +266,12 @@ export default function BillingAddressScreen({ navigation }: any) {
                 <Text style={{ fontSize: 16 }}>🏠</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.addressLabel}>{a.label || `Saved Address ${idx + 1}`}</Text>
-                <Text style={styles.addressText} numberOfLines={1}>{a.address || a}</Text>
-                <Text style={styles.addressCity}>{a.city || 'Karachi, PK'}</Text>
+                <Text style={[styles.addressLabel, isUr && { textAlign: 'right' }]}>{getLabelText(a.label, idx)}</Text>
+                <Text style={[styles.addressText, isUr && { textAlign: 'right' }]} numberOfLines={1}>{a.address || a}</Text>
+                <Text style={[styles.addressCity, isUr && { textAlign: 'right' }]}>{a.city || 'Karachi, PK'}</Text>
               </View>
               {selectedAddress === a.address && (
-                <Text style={styles.activeCheck}>✓ Active</Text>
+                <Text style={styles.activeCheck}>{t('map.activeBadge')}</Text>
               )}
             </TouchableOpacity>
           ))
@@ -274,12 +287,12 @@ export default function BillingAddressScreen({ navigation }: any) {
           {saving ? (
             <ActivityIndicator size="small" color={Colors.primary} />
           ) : (
-            <Text style={styles.addBtnText}>+ Save Selected Map Location</Text>
+            <Text style={styles.addBtnText}>{t('map.saveLocationBtn')}</Text>
           )}
         </TouchableOpacity>
 
         <AppButton
-          label="Confirm & Return"
+          label={t('map.confirmReturnBtn')}
           onPress={() => navigation.goBack()}
           style={{ marginTop: Spacing.xl, marginBottom: Spacing['3xl'] }}
         />

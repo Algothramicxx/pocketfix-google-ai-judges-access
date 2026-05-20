@@ -10,10 +10,15 @@ import {
 } from 'react-native';
 import AppButton from '../../components/AppButton';
 import AppInput from '../../components/AppInput';
+import { useTranslation } from 'react-i18next';
 
 type Step = 'input' | 'success';
 
 export default function ForgotPasswordScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const [phoneOrEmail, setPhoneOrEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +26,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
 
   const handleReset = async () => {
     if (!phoneOrEmail.trim()) {
-      setError('Please enter your phone or email');
+      setError(t('auth.phoneOrEmailRequired', 'Please enter your phone or email'));
       return;
     }
     setError('');
@@ -38,18 +43,18 @@ export default function ForgotPasswordScreen({ navigation }: any) {
           <View style={styles.successIcon}>
             <Text style={{ fontSize: 48 }}>📧</Text>
           </View>
-          <Text style={styles.successTitle}>Check your inbox</Text>
+          <Text style={styles.successTitle}>{t('auth.checkInbox', 'Check your inbox')}</Text>
           <Text style={styles.successSub}>
-            We've sent a password reset link to {'\n'}
+            {t('auth.resetLinkSent', "We've sent a password reset link to")} {'\n'}
             <Text style={{ fontWeight: '700', color: '#111827' }}>{phoneOrEmail}</Text>
           </Text>
           <AppButton
-            label="Back to Login"
+            label={t('auth.backToLogin', 'Back to Login')}
             onPress={() => navigation.navigate('Login')}
             style={{ marginTop: 32 }}
           />
           <TouchableOpacity onPress={handleReset} style={{ marginTop: 16 }}>
-            <Text style={styles.resendText}>Didn't receive it? Resend</Text>
+            <Text style={styles.resendText}>{t('auth.didNotReceiveIt', "Didn't receive it? Resend")}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -66,36 +71,37 @@ export default function ForgotPasswordScreen({ navigation }: any) {
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backBtn, isUrdu && { alignSelf: 'flex-end' }]}>
+          <Text style={styles.backText}>← {t('common.back', 'Back')}</Text>
         </TouchableOpacity>
 
-        <View style={styles.iconBox}>
+        <View style={[styles.iconBox, isUrdu && { alignSelf: 'flex-end' }]}>
           <Text style={{ fontSize: 40 }}>🔑</Text>
         </View>
 
-        <Text style={styles.title}>Forgot Password?</Text>
-        <Text style={styles.subtitle}>
-          Enter your phone number or email address and we'll send you a reset link.
+        <Text style={[styles.title, { textAlign: textAlignment }]}>{t('auth.forgotPassword', 'Forgot Password?')}</Text>
+        <Text style={[styles.subtitle, { textAlign: textAlignment }]}>
+          {t('auth.forgotPasswordSubtitle', "Enter your phone number or email address and we'll send you a reset link.")}
         </Text>
 
         <View style={styles.card}>
           <AppInput
-            label="Phone or Email"
-            placeholder="e.g. 0300-1234567"
+            label={t('auth.phoneOrEmail', 'Phone or Email')}
+            placeholder={t('auth.phonePlaceholder', 'e.g. 0300-1234567 or ali@email.com')}
             value={phoneOrEmail}
             onChangeText={setPhoneOrEmail}
             keyboardType="email-address"
             autoCapitalize="none"
             error={error}
+            style={{ textAlign: textAlignment }}
           />
-          <AppButton label="Send Reset Link" onPress={handleReset} loading={loading} />
+          <AppButton label={t('auth.sendResetLink', 'Send Reset Link')} onPress={handleReset} loading={loading} />
         </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Remember it now? </Text>
+        <View style={[styles.footer, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <Text style={styles.footerText}>{t('auth.rememberPassword', 'Remember it now?')} </Text>
           <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.footerLink}>Sign In</Text>
+            <Text style={styles.footerLink}>{t('auth.signIn', 'Sign In')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

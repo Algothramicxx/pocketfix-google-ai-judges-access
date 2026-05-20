@@ -3,16 +3,18 @@ import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native
 import { Colors, Shadows } from '../theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 const TABS = [
-  { key: 'DashboardTab', icon: '📊', activeIcon: '📊', label: 'Console' },
-  { key: 'JobsTab', icon: '📋', activeIcon: '📋', label: 'Jobs' },
-  { key: 'EarningsTab', icon: '💰', activeIcon: '💰', label: 'Earnings' },
-  { key: 'NotificationsTab', icon: '🔔', activeIcon: '🔔', label: 'Alerts' },
-  { key: 'ProfileTab', icon: '👤', activeIcon: '👤', label: 'Profile' },
+  { key: 'DashboardTab', icon: '📊', activeIcon: '📊', labelKey: 'navigation.console', defaultLabel: 'Console' },
+  { key: 'JobsTab', icon: '📋', activeIcon: '📋', labelKey: 'navigation.bookings', defaultLabel: 'Bookings' },
+  { key: 'MessagesTab', icon: '💬', activeIcon: '💬', labelKey: 'navigation.messages', defaultLabel: 'Messages' },
+  { key: 'EarningsTab', icon: '💰', activeIcon: '💰', labelKey: 'navigation.earnings', defaultLabel: 'Earnings' },
+  { key: 'TracesTab', icon: '⚡', activeIcon: '⚡', labelKey: 'navigation.aiLogs', defaultLabel: 'AI Logs' },
 ];
 
 function TabItem({ tab, active, onPress }: { tab: typeof TABS[0]; active: boolean; onPress: () => void }) {
+  const { t } = useTranslation();
   const scale = useRef(new Animated.Value(1)).current;
   const dotWidth = useRef(new Animated.Value(0)).current;
 
@@ -28,7 +30,7 @@ function TabItem({ tab, active, onPress }: { tab: typeof TABS[0]; active: boolea
       <Animated.View style={[styles.iconWrap, active && styles.iconWrapActive, { transform: [{ scale }] }]}>
         <Text style={[styles.icon, active && styles.iconActive]}>{active ? tab.activeIcon : tab.icon}</Text>
       </Animated.View>
-      <Text style={[styles.label, active && styles.labelActive]}>{tab.label}</Text>
+      <Text style={[styles.label, active && styles.labelActive]}>{t(tab.labelKey, tab.defaultLabel)}</Text>
       <Animated.View style={[styles.dot, { width: dotWidth }]} />
     </TouchableOpacity>
   );

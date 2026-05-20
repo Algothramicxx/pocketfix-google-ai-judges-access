@@ -7,6 +7,7 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp } from 
 import { db } from '../lib/firebase';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 
 interface Message {
   id: string;
@@ -26,6 +27,7 @@ interface ChatModalProps {
 }
 
 export default function ChatModal({ visible, onClose, bookingId, senderId, senderName, recipientName }: ChatModalProps) {
+  const { t } = useTranslation();
   const [messageText, setMessageText] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,12 +98,12 @@ export default function ChatModal({ visible, onClose, bookingId, senderId, sende
             <Text style={styles.headerTitle}>{recipientName}</Text>
             <View style={styles.badge}>
               <View style={styles.badgeDot} />
-              <Text style={styles.badgeText}>Active Connection</Text>
+              <Text style={styles.badgeText}>{t('chat.activeConnection', 'Active Connection')}</Text>
             </View>
           </View>
           <View style={{ width: 36 }} />
         </View>
-
+ 
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -110,7 +112,7 @@ export default function ChatModal({ visible, onClose, bookingId, senderId, sende
           {loading ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="small" color={Colors.primary} />
-              <Text style={styles.loadingText}>Securing chat channel...</Text>
+              <Text style={styles.loadingText}>{t('chat.securingChannel', 'Securing chat channel...')}</Text>
             </View>
           ) : (
             <ScrollView
@@ -122,9 +124,9 @@ export default function ChatModal({ visible, onClose, bookingId, senderId, sende
               {messages.length === 0 ? (
                 <View style={styles.emptyBox}>
                   <Text style={{ fontSize: 32, marginBottom: Spacing.md }}>💬</Text>
-                  <Text style={styles.emptyTitle}>Safe & Private Chat</Text>
+                  <Text style={styles.emptyTitle}>{t('chat.safeChat', 'Safe & Private Chat')}</Text>
                   <Text style={styles.emptyText}>
-                    Coordinate arrival, pricing, or service details safely. Messages are fully encrypted.
+                    {t('chat.safeChatDesc', 'Coordinate arrival, pricing, or service details safely. Messages are fully encrypted.')}
                   </Text>
                 </View>
               ) : (
@@ -146,12 +148,12 @@ export default function ChatModal({ visible, onClose, bookingId, senderId, sende
               )}
             </ScrollView>
           )}
-
+ 
           {/* Input */}
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.inputField}
-              placeholder={`Message ${recipientName}...`}
+              placeholder={`${t('provider.chatWithClient', 'Message')} ${recipientName}...`}
               placeholderTextColor={Colors.textMuted}
               value={messageText}
               onChangeText={setMessageText}

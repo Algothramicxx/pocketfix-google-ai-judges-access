@@ -4,15 +4,17 @@ import { collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp }
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
-import ChatModal from '../../components/ChatModal';
+import { useTranslation } from 'react-i18next';
 
-export default function ProviderJobs() {
+export default function ProviderJobs({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const user = useAuthStore(state => state.user);
   const [loading, setLoading] = useState(true);
   const [activeJobs, setActiveJobs] = useState<any[]>([]);
   const [completedJobs, setCompletedJobs] = useState<any[]>([]);
-  const [chatVisible, setChatVisible] = useState(false);
-  const [selectedJobForChat, setSelectedJobForChat] = useState<any>(null);
   
   // Checklist states
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
@@ -62,16 +64,25 @@ export default function ProviderJobs() {
         status,
         updatedAt: serverTimestamp()
       });
-      Alert.alert('Status Updated', `Job status is now: ${status.replace('_', ' ').toUpperCase()}`);
+      Alert.alert(
+        t('provider.jobs.statusUpdated', 'Status Updated'), 
+        t('provider.jobs.statusUpdatedMsg', 'Job status is now: {{status}}', { status: status.replace('_', ' ').toUpperCase() })
+      );
     } catch (e) {
       console.error(e);
-      Alert.alert('Error', 'Failed to update job status.');
+      Alert.alert(
+        t('provider.jobs.errorTitle', 'Error'), 
+        t('provider.jobs.errorMsg', 'Failed to update job status.')
+      );
     }
   };
 
   const handleCallClient = (phone: string) => {
     if (!phone) {
-      Alert.alert('Unavailable', 'No contact phone listed for this client.');
+      Alert.alert(
+        t('provider.jobs.unavailableTitle', 'Unavailable'), 
+        t('provider.jobs.unavailableMsg', 'No contact phone listed for this client.')
+      );
       return;
     }
     Linking.openURL(`tel:${phone}`);
@@ -83,27 +94,31 @@ export default function ProviderJobs() {
 
   return (
     <ScrollView style={styles.bg} contentContainerStyle={styles.container}>
-      <Text style={styles.sectionTitle}>Active Operation Console</Text>
+      <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('provider.jobs.activeConsole', 'Active Operation Console')}</Text>
       
       {loading ? (
         <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.xl }} />
       ) : activeJobs.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyIcon}>📭</Text>
-          <Text style={styles.emptyTitle}>No Active Jobs</Text>
-          <Text style={styles.emptySub}>Jobs you accept from the console will display here with live status routers.</Text>
+          <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>{t('provider.jobs.noActiveJobs', 'No Active Jobs')}</Text>
+          <Text style={[styles.emptySub, { textAlign: 'center' }]}>{t('provider.jobs.emptySubtext', 'Jobs you accept from the console will display here with live status routers.')}</Text>
         </View>
       ) : (
         activeJobs.map((job) => (
           <View key={job.id} style={styles.jobCard}>
             {/* Header */}
-            <View style={styles.cardHeader}>
-              <View>
-                <Text style={styles.jobType}>{job.serviceType?.replace('_', ' ').toUpperCase()}</Text>
-                <Text style={styles.jobId}>Booking ID: #{job.id?.substring(0, 8)}</Text>
+            <View style={[styles.cardHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+              <View style={{ alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+                <Text style={styles.jobType}>
+                  {String(t('home.serviceList.' + job.serviceType, (job.serviceType || t('common.service', 'Service')).replace('_', ' ').toUpperCase()))}
+                </Text>
+                <Text style={styles.jobId}>{t('provider.jobs.bookingId', 'Booking ID: #{{id}}', { id: job.id?.substring(0, 8) })}</Text>
               </View>
               <View style={[styles.statusBadge, (styles as any)[`statusBadge_${job.status}`]]}>
-                <Text style={styles.statusText}>{job.status?.replace('_', ' ')}</Text>
+                <Text style={styles.statusText}>
+                  {String(t('bookingStatus.' + job.status, job.status?.replace('_', ' ')))}
+                </Text>
               </View>
             </View>
 
@@ -112,87 +127,102 @@ export default function ProviderJobs() {
               <View style={styles.timelineTrack}>
                 <View style={[styles.timelineProgress, { width: job.status === 'accepted' ? '25%' : job.status === 'en_route' ? '50%' : job.status === 'in_progress' ? '100%' : '0%' }]} />
               </View>
-              <View style={styles.timelineSteps}>
+              <View style={[styles.timelineSteps, isUrdu && { flexDirection: 'row-reverse' }]}>
                 <View style={styles.timelineNode}>
                   <Text style={[styles.timelineNodeDot, (job.status === 'accepted' || job.status === 'en_route' || job.status === 'in_progress') && styles.timelineNodeDotActive]}>✓</Text>
-                  <Text style={styles.timelineNodeLabel}>Accepted</Text>
+                  <Text style={styles.timelineNodeLabel}>{t('provider.jobs.accepted', 'Accepted')}</Text>
                 </View>
                 <View style={styles.timelineNode}>
                   <Text style={[styles.timelineNodeDot, (job.status === 'en_route' || job.status === 'in_progress') && styles.timelineNodeDotActive]}>🚀</Text>
-                  <Text style={styles.timelineNodeLabel}>En Route</Text>
+                  <Text style={styles.timelineNodeLabel}>{t('provider.jobs.enRoute', 'En Route')}</Text>
                 </View>
                 <View style={styles.timelineNode}>
                   <Text style={[styles.timelineNodeDot, job.status === 'in_progress' && styles.timelineNodeDotActive]}>🛠</Text>
-                  <Text style={styles.timelineNodeLabel}>Servicing</Text>
+                  <Text style={styles.timelineNodeLabel}>{t('provider.jobs.servicing', 'Servicing')}</Text>
                 </View>
               </View>
             </View>
 
             {/* Travel Insight Overlay */}
             {job.status === 'en_route' && (
-              <View style={styles.routeOverlay}>
-                <Text style={styles.landmarkIcon}>🏢 {job.location?.address || 'Service Destination'}</Text>
-                <Text style={styles.landmarkDetails}>AI ETA prediction: ~12-15 mins based on live traffic.</Text>
+              <View style={[styles.routeOverlay, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+                <Text style={[styles.landmarkIcon, { textAlign: textAlignment }]}>🏢 {job.location?.address || t('provider.jobs.serviceDestination', 'Service Destination')}</Text>
+                <Text style={[styles.landmarkDetails, { textAlign: textAlignment }]}>{t('provider.jobs.etaPrediction', 'AI ETA prediction: ~12-15 mins based on live traffic.')}</Text>
               </View>
             )}
 
             {/* Checklist Block */}
-            <Text style={styles.subLabel}>Operational Quality Checklist</Text>
+            <Text style={[styles.subLabel, { textAlign: textAlignment }]}>{t('provider.jobs.checklistTitle', 'Operational Quality Checklist')}</Text>
             <View style={styles.checklistGrid}>
-              <TouchableOpacity style={styles.checkItem} onPress={() => toggleCheck('diag')}>
+              <TouchableOpacity style={[styles.checkItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => toggleCheck('diag')}>
                 <Text style={styles.checkIcon}>{checklist.diag ? '✅' : '⬜'}</Text>
-                <Text style={styles.checkText}>Conduct preliminary system diagnostics</Text>
+                <Text style={[styles.checkText, { textAlign: textAlignment }]}>{t('provider.jobs.checklistDiag', 'Conduct preliminary system diagnostics')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.checkItem} onPress={() => toggleCheck('safety')}>
+              <TouchableOpacity style={[styles.checkItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => toggleCheck('safety')}>
                 <Text style={styles.checkIcon}>{checklist.safety ? '✅' : '⬜'}</Text>
-                <Text style={styles.checkText}>Isolate power mains & check safety grounds</Text>
+                <Text style={[styles.checkText, { textAlign: textAlignment }]}>{t('provider.jobs.checklistSafety', 'Isolate power mains & check safety grounds')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.checkItem} onPress={() => toggleCheck('work')}>
+              <TouchableOpacity style={[styles.checkItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => toggleCheck('work')}>
                 <Text style={styles.checkIcon}>{checklist.work ? '✅' : '⬜'}</Text>
-                <Text style={styles.checkText}>Execute core servicing/repair tasks</Text>
+                <Text style={[styles.checkText, { textAlign: textAlignment }]}>{t('provider.jobs.checklistWork', 'Execute core servicing/repair tasks')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.checkItem} onPress={() => toggleCheck('cleanup')}>
+              <TouchableOpacity style={[styles.checkItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => toggleCheck('cleanup')}>
                 <Text style={styles.checkIcon}>{checklist.cleanup ? '✅' : '⬜'}</Text>
-                <Text style={styles.checkText}>Clean workspace & run final load test</Text>
+                <Text style={[styles.checkText, { textAlign: textAlignment }]}>{t('provider.jobs.checklistCleanup', 'Clean workspace & run final load test')}</Text>
               </TouchableOpacity>
             </View>
 
             {/* Client detail card */}
-            <View style={styles.clientBox}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.text }}>Customer: {job.customerName || 'Premium Client'}</Text>
-              <Text style={{ fontSize: 11, color: Colors.textSecondary, marginTop: 2 }}>📍 {job.location?.address || 'Service Location'}</Text>
+            <View style={[styles.clientBox, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.text, textAlign: textAlignment }}>
+                {t('provider.jobs.customer', 'Customer')}: {job.customerName || t('provider.jobs.premiumClient', 'Premium Client')}
+              </Text>
+              <Text style={{ fontSize: 11, color: Colors.textSecondary, marginTop: 2, textAlign: textAlignment }}>
+                📍 {job.location?.address || t('provider.jobs.serviceLocation', 'Service Location')}
+              </Text>
             </View>
 
             {/* Actions Grid */}
-            <View style={styles.actionRow}>
+            <View style={[styles.actionRow, isUrdu && { flexDirection: 'row-reverse' }]}>
               <TouchableOpacity 
                 style={[styles.btn, styles.btnOutline]} 
                 onPress={() => handleCallClient(job.customerPhone)}
               >
-                <Text style={styles.btnOutlineText}>📞 Call Client</Text>
+                <Text style={styles.btnOutlineText}>📞 {t('provider.jobs.callClient', 'Call Client')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity 
                 style={[styles.btn, styles.btnOutline, { borderColor: Colors.info, backgroundColor: Colors.infoBg }]} 
-                onPress={() => {
-                  setSelectedJobForChat(job);
-                  setChatVisible(true);
-                }}
+                onPress={() => navigation.navigate('ChatScreen', {
+                  bookingId: job.id,
+                  otherUserId: job.customerId,
+                  otherUserRole: 'customer'
+                })}
+                activeOpacity={0.8}
               >
-                <Text style={[styles.btnOutlineText, { color: Colors.info }]}>💬 Chat Live</Text>
+                <Text style={[styles.btnOutlineText, { color: Colors.info }]}>💬 {t('provider.jobs.chatLive', 'Chat Live')}</Text>
               </TouchableOpacity>
             </View>
+
+            {/* View Details summary card */}
+            <TouchableOpacity 
+              style={[styles.btnPrimary, { backgroundColor: Colors.surface, borderWidth: 1.5, borderColor: Colors.border, marginTop: Spacing.md }]} 
+              onPress={() => navigation.navigate('BookingDetails', { bookingId: job.id })}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.btnPrimaryText, { color: Colors.text }]}>📋 {t('provider.jobs.viewFullDetails', 'View Full Job Details & Checklist')}</Text>
+            </TouchableOpacity>
 
             {/* Lifecycle progression triggers */}
             <View style={{ marginTop: Spacing.md }}>
               {job.status === 'accepted' && (
                 <TouchableOpacity style={styles.btnPrimary} onPress={() => updateStatus(job.id, 'en_route')}>
-                  <Text style={styles.btnPrimaryText}>Start Travelling Now 🚀</Text>
+                  <Text style={styles.btnPrimaryText}>{t('provider.jobs.startTravellingBtn', 'Start Travelling Now 🚀')}</Text>
                 </TouchableOpacity>
               )}
               {job.status === 'en_route' && (
                 <TouchableOpacity style={styles.btnPrimary} onPress={() => updateStatus(job.id, 'in_progress')}>
-                  <Text style={styles.btnPrimaryText}>I Have Arrived At Site 📍</Text>
+                  <Text style={styles.btnPrimaryText}>{t('provider.jobs.arrivedBtn', 'I Have Arrived At Site 📍')}</Text>
                 </TouchableOpacity>
               )}
               {job.status === 'in_progress' && (
@@ -200,13 +230,16 @@ export default function ProviderJobs() {
                   style={[styles.btnPrimary, { backgroundColor: Colors.success }]} 
                   onPress={() => {
                     if (!checklist.diag || !checklist.safety || !checklist.work || !checklist.cleanup) {
-                      Alert.alert('Checklist Incomplete', 'Please verify and complete all operational checklist steps before marking as finalized.');
+                      Alert.alert(
+                        t('provider.jobs.checklistIncompleteTitle', 'Checklist Incomplete'),
+                        t('provider.jobs.checklistIncompleteMsg', 'Please verify and complete all operational checklist steps before marking as finalized.')
+                      );
                       return;
                     }
                     updateStatus(job.id, 'completed');
                   }}
                 >
-                  <Text style={styles.btnPrimaryText}>Complete Servicing & Request Payment 🏁</Text>
+                  <Text style={styles.btnPrimaryText}>{t('provider.jobs.completeBtn', 'Complete Servicing & Request Payment 🏁')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -215,35 +248,25 @@ export default function ProviderJobs() {
       )}
 
       {/* Completed History List */}
-      <Text style={[styles.sectionTitle, { marginTop: Spacing.xl }]}>Completed Jobs History</Text>
+      <Text style={[styles.sectionTitle, { marginTop: Spacing.xl, textAlign: textAlignment }]}>{t('provider.jobs.historyTitle', 'Completed Jobs History')}</Text>
       {completedJobs.length === 0 ? (
         <View style={styles.historyEmpty}>
-          <Text style={{ fontSize: 13, color: Colors.textMuted }}>No finalized bookings yet.</Text>
+          <Text style={{ fontSize: 13, color: Colors.textMuted, textAlign: 'center' }}>{t('provider.jobs.noFinalizedBookings', 'No finalized bookings yet.')}</Text>
         </View>
       ) : (
         completedJobs.map(job => (
-          <View key={job.id} style={styles.historyCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.historyType}>{job.serviceType?.replace('_', ' ').toUpperCase()}</Text>
-              <Text style={styles.historyTime}>Completed: {job.updatedAt?.toDate() ? new Date(job.updatedAt.toDate()).toLocaleDateString() : 'Just now'}</Text>
+          <View key={job.id} style={[styles.historyCard, isUrdu && { flexDirection: 'row-reverse' }]}>
+            <View style={{ flex: 1, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+              <Text style={styles.historyType}>
+                {String(t('home.serviceList.' + job.serviceType, (job.serviceType || t('common.service', 'Service')).replace('_', ' ').toUpperCase()))}
+              </Text>
+              <Text style={styles.historyTime}>
+                {t('provider.jobs.completedDate', 'Completed: {{date}}', { date: job.updatedAt?.toDate() ? new Date(job.updatedAt.toDate()).toLocaleDateString() : t('provider.jobs.justNow', 'Just now') })}
+              </Text>
             </View>
-            <Text style={styles.historyPrice}>PKR {job.baseRate || job.price || 1500}</Text>
+            <Text style={styles.historyPrice}>{t('common.pkr', 'PKR')} {job.baseRate || job.price || 1500}</Text>
           </View>
         ))
-      )}
-
-      {selectedJobForChat && (
-        <ChatModal
-          visible={chatVisible}
-          onClose={() => {
-            setChatVisible(false);
-            setSelectedJobForChat(null);
-          }}
-          bookingId={selectedJobForChat.id}
-          senderId={user?.uid || 'anon'}
-          senderName={user?.name || 'Provider'}
-          recipientName="Customer"
-        />
       )}
     </ScrollView>
   );

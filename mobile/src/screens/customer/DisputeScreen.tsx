@@ -3,38 +3,62 @@ import { View, Text, ScrollView, StyleSheet, TouchableOpacity, TextInput, Alert,
 import AppButton from '../../components/AppButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
+import { useAuthStore } from '../../store/authStore';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { useTranslation } from 'react-i18next';
 
 const CATEGORIES = [
-  { id: 'no_show', icon: '😤', title: 'Provider No-Show', desc: 'The service provider did not arrive at the scheduled time.' },
-  { id: 'pricing', icon: '💰', title: 'Pricing Dispute', desc: 'I was charged more than the agreed-upon estimate.' },
-  { id: 'quality', icon: '⚙️', title: 'Quality of Service', desc: 'The work performed was incomplete or unsatisfactory.' },
-  { id: 'other', icon: '💬', title: 'Other Issue', desc: 'Something else went wrong with my booking.' },
+  { id: 'no_show', icon: '😤', titleKey: 'disputes.noShowTitle', descKey: 'disputes.noShowDesc' },
+  { id: 'pricing', icon: '💰', titleKey: 'disputes.pricingTitle', descKey: 'disputes.pricingDesc' },
+  { id: 'quality', icon: '⚙️', titleKey: 'disputes.qualityTitle', descKey: 'disputes.qualityDesc' },
+  { id: 'other', icon: '💬', titleKey: 'disputes.otherTitle', descKey: 'disputes.otherDesc' },
 ];
 
 export default function DisputeScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUr = i18n.language === 'ur';
   const [selected, setSelected] = useState<string | null>(null);
   const [bookingRef, setBookingRef] = useState('');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [uploadedImage, setUploadedImage] = useState<{ name: string; size: string; uri: string } | null>(null);
   const insets = useSafeAreaInsets();
+  const user = useAuthStore((s) => s.user);
 
   const handleSubmit = async () => {
     Keyboard.dismiss();
     if (!selected) {
-      Alert.alert('Select Issue', 'Please select an issue category');
+      Alert.alert(t('disputes.selectIssueTitle'), t('disputes.selectIssueMsg'));
       return;
     }
     if (!description.trim()) {
-      Alert.alert('Details', 'Please describe what happened');
+      Alert.alert(t('disputes.detailsTitle'), t('disputes.detailsMsg'));
       return;
     }
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 1200));
-    setLoading(false);
-    Alert.alert('Dispute Submitted', 'Our AI support assistant will review your case and respond within 24 hours.', [
-      { text: 'OK', onPress: () => navigation.goBack() },
-    ]);
+    try {
+      await addDoc(collection(db, 'disputes'), {
+        customerId: user?.uid || 'anonymous',
+        customerName: user?.name || 'Anonymous User',
+        customerEmail: user?.email || '',
+        category: selected,
+        bookingRef: bookingRef || 'None Specified',
+        description: description.trim(),
+        status: 'open',
+        evidence: uploadedImage ? uploadedImage.uri : null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setLoading(false);
+      Alert.alert(t('disputes.disputeSupportTitle'), t('disputes.disputeSupportMsg'), [
+        { text: t('common.ok'), onPress: () => navigation.goBack() },
+      ]);
+    } catch (e: any) {
+      setLoading(false);
+      console.error("Dispute submission failed:", e);
+      Alert.alert(t('common.error'), t('disputes.disputeSupportError') + e.message);
+    }
   };
 
   return (
@@ -44,25 +68,25 @@ export default function DisputeScreen({ navigation }: any) {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >
       <View style={[styles.bg, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
+        <View style={[styles.header, isUr && { flexDirection: 'row-reverse' }]}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Text style={styles.backArrow}>←</Text>
+            <Text style={styles.backArrow}>{isUr ? '→' : '←'}</Text>
           </TouchableOpacity>
           <Text style={styles.headerBrand}>✦ PocketFix</Text>
           <View style={{ width: 28 }} />
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Dispute & Support</Text>
-          <Text style={styles.subtitle}>
-            We're here to help resolve your issue quickly. Please provide details below.
+          <Text style={[styles.title, isUr && { textAlign: 'right' }]}>{t('disputes.title')}</Text>
+          <Text style={[styles.subtitle, isUr && { textAlign: 'right' }]}>
+            {t('disputes.subtitle')}
           </Text>
 
           {/* Issue categories */}
           {CATEGORIES.map((cat) => (
             <TouchableOpacity
               key={cat.id}
-              style={[styles.catCard, selected === cat.id && styles.catCardSelected]}
+              style={[styles.catCard, selected === cat.id && styles.catCardSelected, isUr && { flexDirection: 'row-reverse' }]}
               onPress={() => setSelected(cat.id)}
               activeOpacity={0.8}
             >
@@ -70,8 +94,8 @@ export default function DisputeScreen({ navigation }: any) {
                 <Text style={{ fontSize: 20 }}>{cat.icon}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.catTitle, selected === cat.id && styles.catTitleSelected]}>{cat.title}</Text>
-                <Text style={styles.catDesc}>{cat.desc}</Text>
+                <Text style={[styles.catTitle, selected === cat.id && styles.catTitleSelected, isUr && { textAlign: 'right' }]}>{t(cat.titleKey)}</Text>
+                <Text style={[styles.catDesc, isUr && { textAlign: 'right' }]}>{t(cat.descKey)}</Text>
               </View>
               {selected === cat.id && <Text style={{ color: Colors.primary, fontWeight: '700' }}>✓</Text>}
             </TouchableOpacity>
@@ -79,35 +103,35 @@ export default function DisputeScreen({ navigation }: any) {
 
           {/* AI Assistant */}
           <View style={styles.aiBox}>
-            <View style={styles.aiHeader}>
+            <View style={[styles.aiHeader, isUr && { flexDirection: 'row-reverse' }]}>
               <View style={styles.aiAvatar}><Text style={{ fontSize: 18 }}>🤖</Text></View>
               <View>
-                <Text style={styles.aiName}>AI Support Assistant</Text>
-                <Text style={styles.aiStatus}>● Ready to help</Text>
+                <Text style={[styles.aiName, isUr && { textAlign: 'right' }]}>{t('disputes.aiName')}</Text>
+                <Text style={[styles.aiStatus, isUr && { textAlign: 'right' }]}>{t('disputes.aiStatus')}</Text>
               </View>
             </View>
-            <Text style={styles.aiText}>
-              I can help process your claim instantly for common issues like no-shows. Please select an issue category above and provide any details or evidence below. Once submitted, I'll review and provide an immediate resolution or escalate to a human agent if needed.
+            <Text style={[styles.aiText, isUr && { textAlign: 'right' }]}>
+              {t('disputes.aiText')}
             </Text>
           </View>
 
           {/* Issue Details */}
-          <Text style={styles.formTitle}>Issue Details</Text>
+          <Text style={[styles.formTitle, isUr && { textAlign: 'right' }]}>{t('disputes.formTitle')}</Text>
           <View style={styles.inputWrapper}>
-            <Text style={styles.inputLabel}>Booking Reference (Optional)</Text>
+            <Text style={[styles.inputLabel, isUr && { textAlign: 'right' }]}>{t('disputes.bookingRefLabel')}</Text>
             <TextInput
-              style={styles.input}
-              placeholder="e.g. BK-12345"
+              style={[styles.input, isUr && { textAlign: 'right' }]}
+              placeholder={t('disputes.bookingRefPlaceholder')}
               placeholderTextColor={Colors.textMuted}
               value={bookingRef}
               onChangeText={setBookingRef}
             />
           </View>
           <View style={styles.inputWrapper}>
-            <Text style={styles.inputLabel}>Description</Text>
+            <Text style={[styles.inputLabel, isUr && { textAlign: 'right' }]}>{t('disputes.descriptionLabel')}</Text>
             <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Please describe what happened in detail..."
+              style={[styles.input, styles.textArea, isUr && { textAlign: 'right' }]}
+              placeholder={t('disputes.descriptionPlaceholder')}
               placeholderTextColor={Colors.textMuted}
               value={description}
               onChangeText={setDescription}
@@ -118,23 +142,23 @@ export default function DisputeScreen({ navigation }: any) {
           </View>
 
           {/* Evidence upload */}
-          <Text style={styles.formTitle}>Evidence Upload</Text>
-          <Text style={styles.evidenceSub}>Upload photos of receipts, messages, or incomplete work to speed up resolution.</Text>
+          <Text style={[styles.formTitle, isUr && { textAlign: 'right' }]}>{t('disputes.evidenceTitle')}</Text>
+          <Text style={[styles.evidenceSub, isUr && { textAlign: 'right' }]}>{t('disputes.evidenceSub')}</Text>
           
           {uploadedImage ? (
-            <View style={styles.previewCard}>
-              <View style={styles.previewLeft}>
+            <View style={[styles.previewCard, isUr && { flexDirection: 'row-reverse' }]}>
+              <View style={[styles.previewLeft, isUr && { flexDirection: 'row-reverse' }]}>
                 <Text style={{ fontSize: 32 }}>🖼️</Text>
                 <View>
-                  <Text style={styles.previewName}>{uploadedImage.name}</Text>
-                  <Text style={styles.previewSize}>{uploadedImage.size}</Text>
+                  <Text style={[styles.previewName, isUr && { textAlign: 'right' }]}>{uploadedImage.name}</Text>
+                  <Text style={[styles.previewSize, isUr && { textAlign: 'right' }]}>{uploadedImage.size}</Text>
                 </View>
               </View>
               <TouchableOpacity 
                 style={styles.removeBtn} 
                 onPress={() => setUploadedImage(null)}
               >
-                <Text style={styles.removeText}>✕ Remove</Text>
+                <Text style={styles.removeText}>{t('disputes.removeBtn')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -142,11 +166,11 @@ export default function DisputeScreen({ navigation }: any) {
               style={styles.uploadBox}
               onPress={() => {
                 Alert.alert(
-                  "Upload Evidence",
-                  "Choose an evidence photo to attach to your dispute claim:",
+                  t('disputes.uploadTitle'),
+                  t('disputes.uploadMsg'),
                   [
                     {
-                      text: "📷 Service Receipt (1.2 MB)",
+                      text: t('disputes.receiptLabel'),
                       onPress: () => setUploadedImage({
                         name: "receipt_evidence_04.jpg",
                         size: "1.2 MB",
@@ -154,7 +178,7 @@ export default function DisputeScreen({ navigation }: any) {
                       })
                     },
                     {
-                      text: "🔧 Damaged Pipes / Bad Work (2.4 MB)",
+                      text: t('disputes.damagedLabel'),
                       onPress: () => setUploadedImage({
                         name: "leaky_pipes_damaged.png",
                         size: "2.4 MB",
@@ -162,30 +186,30 @@ export default function DisputeScreen({ navigation }: any) {
                       })
                     },
                     {
-                      text: "💬 Chat Logs Conflict (940 KB)",
+                      text: t('disputes.chatLogsLabel'),
                       onPress: () => setUploadedImage({
                         name: "chat_logs_screenshot.png",
                         size: "940 KB",
                         uri: "https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=500"
                       })
                     },
-                    { text: "Cancel", style: "cancel" }
+                    { text: t('common.cancel'), style: "cancel" }
                   ]
                 );
               }}
             >
               <Text style={{ fontSize: 32, marginBottom: Spacing.sm }}>☁️</Text>
-              <Text style={styles.uploadText}>Tap to upload photos</Text>
-              <Text style={styles.uploadHint}>JPG, PNG up to 10MB</Text>
+              <Text style={styles.uploadText}>{t('disputes.uploadBoxText')}</Text>
+              <Text style={styles.uploadHint}>{t('disputes.uploadBoxHint')}</Text>
             </TouchableOpacity>
           )}
 
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.cancelLink}>
-            <Text style={styles.cancelText}>Cancel</Text>
+            <Text style={styles.cancelText}>{t('common.cancel')}</Text>
           </TouchableOpacity>
 
           <AppButton
-            label="Submit Request ➤"
+            label={t('disputes.submitRequestBtn')}
             onPress={handleSubmit}
             loading={loading}
             disabled={!selected}

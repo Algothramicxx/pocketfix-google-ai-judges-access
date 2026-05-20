@@ -3,50 +3,88 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ──────────────────────────────────────────────────────────────
-    // HACKATHON / DEMO MODE — open access for prototype testing.
-    // TODO: Restore proper auth rules before production deployment.
-    // ──────────────────────────────────────────────────────────────
+    // Helper: is user authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper: is owner of profile
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
 
     // ── Users ──
     match /users/{userId} {
-      allow read, write: if true;
+      allow read, write: if isOwner(userId);
     }
 
     // ── Customers ──
     match /customers/{customerId} {
-      allow read, write: if true;
+      allow read, write: if isOwner(customerId);
     }
 
     // ── Providers ──
     match /providers/{providerId} {
-      allow read, write: if true;
+      allow read: if isAuthenticated();
+      allow write: if isOwner(providerId);
     }
 
     // ── Bookings ──
     match /bookings/{bookingId} {
-      allow read, write: if true;
+      allow read: if isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid
+      );
+      allow create: if isAuthenticated() && request.resource.data.customerId == request.auth.uid;
+      allow update: if isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid
+      );
+      allow delete: if false;
+
+      // ── Subcollection Messages ──
+      match /messages/{messageId} {
+        allow read, write: if isAuthenticated() && (
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid ||
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == request.auth.uid
+        );
+      }
     }
 
     // ── Agent Traces ──
     match /agentTraces/{traceId} {
-      allow read: if true;
-      allow write: if true;
+      allow read: if isAuthenticated();
+      allow write: if false; // System-only writes (Cloud Functions ignore security rules)
     }
 
     // ── Notifications ──
     match /notifications/{notifId} {
-      allow read, write: if true;
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // ── Reviews ──
+    match /reviews/{reviewId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.customerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ── Disputes ──
+    match /disputes/{disputeId} {
+      allow create: if isAuthenticated() && request.resource.data.customerId == request.auth.uid;
+      allow read: if isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid
+      );
+      allow update, delete: if false;
     }
 
     // ── OTP Verifications (used by Cloud Functions) ──
     match /otpVerifications/{email} {
-      allow read, write: if true;
-    }
-
-    // ── Default: allow read for demo ──
-    match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false; // System-only (Cloud Functions bypass security rules)
     }
   }
 }

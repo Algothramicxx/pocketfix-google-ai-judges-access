@@ -9,8 +9,10 @@ import AppButton from '../../components/AppButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
 import { KARACHI_DHA_CENTER, interpolateRoute } from '../../lib/locationUtils';
+import { useTranslation } from 'react-i18next';
 
 export default function MatchingScreen({ route, navigation }: any) {
+  const { t, i18n } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [providers, setProviders] = useState<any[]>([]);
   const [radiusKm, setRadiusKm] = useState(5);
@@ -131,6 +133,9 @@ export default function MatchingScreen({ route, navigation }: any) {
     }
   };
 
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   if (loading) {
     return (
       <View style={[styles.bg, { paddingTop: insets.top }]}>
@@ -138,10 +143,11 @@ export default function MatchingScreen({ route, navigation }: any) {
           <View style={styles.matchIcon}>
             <Animated.Text style={{ fontSize: 48, opacity: pulseAnim }}>🔍</Animated.Text>
           </View>
-          <Text style={styles.loadingTitle}>Finding Your Best Match</Text>
-          <Text style={styles.loadingSub}>
-            Analyzing provider history and proximity for{' '}
-            {intent.service?.replace(/_/g, ' ')}...
+          <Text style={[styles.loadingTitle, { textAlign: 'center' }]}>
+            {t('matching.findingMatch')}
+          </Text>
+          <Text style={[styles.loadingSub, { textAlign: 'center' }]}>
+            {t('matching.analyzingHistory', { service: t('home.serviceList.' + intent.service.toLowerCase().replace(' ', '_'), intent.service) })}
           </Text>
           <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: Spacing['2xl'] }} />
         </View>
@@ -153,17 +159,19 @@ export default function MatchingScreen({ route, navigation }: any) {
     return (
       <View style={[styles.bg, styles.emptyContainer, { paddingTop: insets.top }]}>
         <Text style={{ fontSize: 56, marginBottom: Spacing.lg }}>😕</Text>
-        <Text style={styles.emptyTitle}>No providers available</Text>
-        <Text style={styles.emptySub}>
-          We support this service, but no provider is available right now. Try expanding the search or choosing another time.
+        <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>
+          {t('matching.noProviders')}
+        </Text>
+        <Text style={[styles.emptySub, { textAlign: 'center' }]}>
+          {t('matching.supportButUnavailable')}
         </Text>
         <AppButton
-          label={`Expand Search (+10km)`}
+          label={t('matching.expandSearch')}
           onPress={handleExpandRadius}
           style={{ width: 240, marginTop: Spacing.xl }}
         />
         <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: Spacing.lg }}>
-          <Text style={{ color: Colors.textMuted, fontWeight: '600' }}>← Go Back</Text>
+          <Text style={{ color: Colors.textMuted, fontWeight: '600' }}>{isUrdu ? '→' : '←'} {t('common.back')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -174,9 +182,9 @@ export default function MatchingScreen({ route, navigation }: any) {
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backArrow}>←</Text>
+          <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
         </TouchableOpacity>
         <Text style={styles.headerBrand}>✦ PocketFix</Text>
         <View style={{ width: 28 }} />
@@ -187,20 +195,24 @@ export default function MatchingScreen({ route, navigation }: any) {
         <View style={styles.matchIcon}>
           <Text style={{ fontSize: 48 }}>🎯</Text>
         </View>
-        <Text style={styles.loadingTitle}>Finding Your Best Match</Text>
-        <Text style={styles.loadingSub}>
-          Analyzing provider history and proximity for {intent.service?.replace(/_/g, ' ')}...
+        <Text style={[styles.loadingTitle, { textAlign: 'center' }]}>
+          {t('matching.results')}
+        </Text>
+        <Text style={[styles.loadingSub, { textAlign: 'center' }]}>
+          {t('matching.bestMatchesFound', { service: t('home.serviceList.' + intent.service.toLowerCase().replace(' ', '_'), intent.service) })}
         </Text>
 
         {/* Top Pick */}
-        <Text style={styles.sectionLabel}>⭐ Top Recommendation</Text>
+        <Text style={[styles.sectionLabel, { textAlign: textAlignment }]}>
+          {t('matching.topRecommendation')}
+        </Text>
         <ProviderCard
           name={topProvider.name}
           rating={topProvider.rating || 4.9}
-          distance={topProvider.distance || '1.2 miles'}
+          distance={topProvider.distance ? `${parseFloat(topProvider.distance).toFixed(1)} ${t('tracking.km')}` : `1.2 ${t('tracking.km')}`}
           matchPercent={topProvider.matchScore || 98}
           price={topProvider.price}
-          reason={topProvider.reason || 'Selected because closest available with strong reliability score.'}
+          reason={topProvider.reason || t('matching.topPickReason')}
           isTopPick
           onBook={() => handleBook(topProvider)}
           onViewProfile={() => navigation.navigate('ProviderProfile', { provider: topProvider })}
@@ -209,13 +221,15 @@ export default function MatchingScreen({ route, navigation }: any) {
         {/* Others */}
         {others.length > 0 && (
           <>
-            <Text style={styles.sectionLabel}>Other Excellent Matches</Text>
+            <Text style={[styles.sectionLabel, { textAlign: textAlignment }]}>
+              {t('matching.otherMatches')}
+            </Text>
             {others.map((p: any) => (
               <ProviderCard
                 key={p.id}
                 name={p.name}
                 rating={p.rating || 4.7}
-                distance={p.distance || '2.5 miles'}
+                distance={p.distance ? `${parseFloat(p.distance).toFixed(1)} ${t('tracking.km')}` : `2.5 ${t('tracking.km')}`}
                 matchPercent={p.matchScore || 88}
                 price={p.price}
                 specialization={p.skills?.join(', ')}

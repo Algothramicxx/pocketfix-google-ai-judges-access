@@ -93,41 +93,305 @@ async function findMatchingProviders(input: MatchInput): Promise<MatchResult[]> 
 export const extractIntent = functions
   .runWith({ secrets: ['GEMINI_API_KEY'] })
   .https.onCall(async (data, context) => {
-  // if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
-
-  // Extract message and optional history
   const message: string = (data.message || '').toLowerCase();
   const history: string = data.history || '';
   const apiKey = process.env.GEMINI_API_KEY || '';
+  const userId = data.userId || context.auth?.uid;
 
-  // Rule-based fallback for when Gemini is unavailable
+  let preferredLanguage: 'en' | 'ur' | 'roman' = data.preferredLanguage || 'en';
+  if (userId) {
+    try {
+      const userSnap = await db.collection('users').doc(userId).get();
+      if (userSnap.exists) {
+        const uLang = userSnap.data()?.preferredLanguage;
+        if (uLang === 'en' || uLang === 'ur' || uLang === 'roman') {
+          preferredLanguage = uLang;
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to fetch user preferred language:", err);
+    }
+  }
+
+  console.log(`[extractIntent] message: "${message}", userId: "${userId}", language: "${preferredLanguage}"`);
+
+  // 1. Fetch real-time booking context from Firestore
+  let bookingContextStr = "No active bookings found for this customer.";
+  let lastBookings: any[] = [];
+
+  if (userId) {
+    try {
+      const bookingsSnap = await db.collection('bookings')
+        .where('customerId', '==', userId)
+        .orderBy('createdAt', 'desc')
+        .limit(3)
+        .get();
+
+      if (!bookingsSnap.empty) {
+        const bookingsData: any[] = [];
+        for (const docSnap of bookingsSnap.docs) {
+          const b = docSnap.data();
+          b.id = docSnap.id;
+
+          // Fetch provider details if assigned
+          if (b.providerId) {
+            try {
+              const pSnap = await db.collection('providers').doc(b.providerId).get();
+              if (pSnap.exists) {
+                b.provider = pSnap.data();
+              }
+            } catch (err) {
+              console.warn(`Error fetching provider ${b.providerId}:`, err);
+            }
+          }
+
+          // Fetch agent traces for this booking
+          try {
+            const tracesSnap = await db.collection('agentTraces')
+              .where('bookingId', '==', docSnap.id)
+              .orderBy('timestamp', 'asc')
+              .limit(5)
+              .get();
+            b.traces = tracesSnap.docs.map(tDoc => {
+              const t = tDoc.data();
+              return {
+                agentName: t.agentName,
+                action: t.action,
+                reasoning: t.reasoning,
+                timestamp: t.timestamp?.toDate?.()?.toISOString() || t.timestamp
+              };
+            });
+          } catch (err) {
+            console.warn(`Error fetching agentTraces for booking ${docSnap.id}:`, err);
+          }
+
+          // Fetch disputes for this booking
+          try {
+            const disputesSnap = await db.collection('disputes')
+              .where('bookingId', '==', docSnap.id)
+              .limit(1)
+              .get();
+            if (!disputesSnap.empty) {
+              b.dispute = disputesSnap.docs[0].data();
+            }
+          } catch (err) {
+            console.warn(`Error fetching disputes for booking ${docSnap.id}:`, err);
+          }
+
+          bookingsData.push(b);
+        }
+
+        lastBookings = bookingsData;
+
+        bookingContextStr = bookingsData.map((b, idx) => {
+          const providerInfo = b.provider 
+            ? `${b.provider.name} (Rating: ${b.provider.rating}/5, On-Time Score: ${b.provider.onTimeScore}%, Base Rate: PKR ${b.provider.baseRate})`
+            : "None assigned yet";
+          
+          const tracesStr = b.traces && b.traces.length > 0
+            ? b.traces.map((t: any) => `[${t.agentName} -> ${t.action}]: ${t.reasoning}`).join('\n')
+            : "No telemetry agent traces found.";
+
+          const disputeStr = b.dispute
+            ? `Active Dispute registered! Reason: "${b.dispute.reason}", Status: "${b.dispute.status}"`
+            : "No dispute registered.";
+
+          return `Booking #${idx + 1}:
+- Booking ID: ${b.id}
+- Service Type: ${b.serviceType}
+- Status: ${b.status} (created at ${b.createdAt?.toDate?.()?.toISOString() || b.createdAt})
+- Location: ${JSON.stringify(b.customerLocation || b.location || 'Unknown')}
+- Scheduled Time: ${b.time || 'ASAP'}
+- Provider Match: ${providerInfo}
+- ETA: ${b.eta || 'N/A'} mins, Distance: ${b.distance || 'N/A'} km
+- Dispute Telemetry: ${disputeStr}
+- System Orchestrator Traces:
+${tracesStr}`;
+        }).join('\n\n');
+      }
+    } catch (err: any) {
+      console.error("Failed to query booking context:", err.message);
+      bookingContextStr = "Error fetching active bookings context from Firestore: " + err.message;
+    }
+  }
+
+  // 2. Rule-based fallback (in case Gemini is unavailable or errors out)
   const ruleBasedFallback = (): any => {
     const matchedService = normalizeService(message);
     const service = matchedService ? matchedService.id : 'unknown';
     
-    // Simple rule-based check for missing info
     const hasTime = message.includes('kal') || message.includes('today') || message.includes('now') || message.includes('morning') || message.includes('tomorrow');
     const hasLoc = message.includes('in') || message.includes('at') || message.includes('phase') || message.includes('sector') || message.length > 20;
 
-    if (service === 'unknown') {
+    const bookingKeywords = [
+      'order', 'booking', 'request', 'technician', 'provider', 'accepted', 'status',
+      'where', 'eta', 'coming', 'assigned', 'cancel', 'reschedule', 'bill', 'invoice',
+      'dispute', 'review', 'kya hua', 'progress', 'kahan', 'location', 'time'
+    ];
+    const isBookingFollowUp = lastBookings.length > 0 && bookingKeywords.some(keyword => message.includes(keyword));
+
+    // Dynamic service label mapping
+    const serviceLabels: Record<string, { en: string; ur: string; roman: string }> = {
+      ac_repair: { en: "AC Repair", ur: "اے سی مرمت", roman: "AC Repair" },
+      plumbing: { en: "Plumbing", ur: "پلمبنگ", roman: "Plumbing" },
+      electrical_wiring: { en: "Electrical Wiring", ur: "بجلی کی وائرنگ", roman: "Electrical Wiring" },
+      home_cleaning: { en: "Home Cleaning", ur: "گھر کی صفائی", roman: "Home Cleaning" },
+      unknown: { en: "Service", ur: "سروس", roman: "Service" }
+    };
+    const sLabelObj = serviceLabels[service] || serviceLabels.unknown;
+    const sLabel = sLabelObj[preferredLanguage];
+
+    if (isBookingFollowUp) {
+      const activeB = lastBookings[0];
+      const pName = activeB.provider?.name || activeB.providerName || (preferredLanguage === 'ur' ? 'ماہر' : 'Specialist');
+      const serviceText = (serviceLabels[activeB.serviceType] || serviceLabels.unknown)[preferredLanguage];
+      
+      let reply = "";
+      const actionsList: any[] = [];
+
+      if (preferredLanguage === 'ur') {
+        reply = `آپ کی ${serviceText} کی بکنگ اس وقت "${activeB.status}" پر ہے۔`;
+        if (message.includes('status') || message.includes('kya hua') || message.includes('progress') || message.includes('order') || message.includes('accepted')) {
+          if (activeB.status === 'requested' || activeB.status === 'dispatched') {
+            reply = `آپ کی ${serviceText} بکنگ موصول ہو چکی ہے۔ ہم جلد ہی بہترین ٹیکنیشن تفویض کر رہے ہیں۔`;
+          } else if (activeB.status === 'accepted') {
+            reply = `${pName} نے آپ کی بکنگ قبول کر لی ہے۔ آپ انہیں ٹریک کر سکتے ہیں۔`;
+          } else if (activeB.status === 'en_route') {
+            reply = `آپ کے ٹیکنیشن ${pName} راستے میں ہیں۔ متوقع وقت ~${activeB.eta || 8} منٹ ہے۔`;
+          } else if (activeB.status === 'in_progress') {
+            reply = `ٹیکنیشن ${pName} اس وقت آپ کے کام پر مصروف ہیں۔`;
+          } else if (activeB.status === 'completed') {
+            reply = `آپ کی ${serviceText} بکنگ مکمل ہو چکی ہے۔ انوائس تیار ہے۔`;
+          }
+        } else if (message.includes('cancel') || message.includes('khatam') || message.includes('band')) {
+          if (message.includes('yes cancel') || message.includes('yes, cancel') || message.includes('confirm cancel')) {
+            reply = `میں نے بکنگ #${activeB.id.slice(-6).toUpperCase()} کامیابی سے منسوخ کر دی ہے۔`;
+            actionsList.push({ label: 'View Details', type: 'navigate', screen: 'BookingDetails', bookingId: activeB.id });
+          } else {
+            reply = `کیا آپ واقعی اپنی ${serviceText} بکنگ منسوخ کرنا چاہتے ہیں؟ تصدیق کے لیے 'Yes cancel' لکھیں۔`;
+            actionsList.push({ label: '⚡ Confirm Cancellation', type: 'cancel_booking', bookingId: activeB.id });
+          }
+        } else if (message.includes('where') || message.includes('kahan') || message.includes('location') || message.includes('eta') || message.includes('coming')) {
+          reply = `آپ کے ٹیکنیشن ${pName} اس وقت "${activeB.status}" پر ہیں۔ فاصلہ: ${activeB.distance || 0.8} کلومیٹر، وقت: ~${activeB.eta || 12} منٹ۔`;
+          actionsList.push({ label: 'Track Provider', type: 'navigate', screen: 'Tracking', bookingId: activeB.id });
+        } else if (message.includes('dispute') || message.includes('complaint') || message.includes('issue') || message.includes('masla')) {
+          reply = `ہمیں افسوس ہے۔ آئیے تنازعات کے مانیٹر میں باضابطہ شکایت درج کرتے ہیں۔`;
+          actionsList.push({ label: '⚠️ Open Dispute', type: 'open_dispute', bookingId: activeB.id });
+        } else if (message.includes('invoice') || message.includes('bill') || message.includes('pay') || message.includes('detail') || message.includes('review')) {
+          reply = `یہاں بکنگ #${activeB.id.slice(-6).toUpperCase()} کا بل اور تفصیلات موجود ہیں۔`;
+          actionsList.push({ label: '🧾 View Invoice', type: 'navigate', screen: 'BookingDetails', bookingId: activeB.id });
+        }
+      } else if (preferredLanguage === 'roman') {
+        reply = `Aap ki ${serviceText} ki booking is waqt "${activeB.status}" par hai.`;
+        if (message.includes('status') || message.includes('kya hua') || message.includes('progress') || message.includes('order') || message.includes('accepted')) {
+          if (activeB.status === 'requested' || activeB.status === 'dispatched') {
+            reply = `Aap ki ${serviceText} booking abhi dispatch list mein hai. Hum jald hi best technician assign kar rahe hain.`;
+          } else if (activeB.status === 'accepted') {
+            reply = `${pName} ne aap ka kaam accept kar liya hai. Aap abhi unhein track kar sakte hain.`;
+          } else if (activeB.status === 'en_route') {
+            reply = `Aap ke technician ${pName} raste mein hain. ETA: ~${activeB.eta || 8} mins.`;
+          } else if (activeB.status === 'in_progress') {
+            reply = `Specialist ${pName} is waqt kaam kar rahe hain. Status: in_progress.`;
+          } else if (activeB.status === 'completed') {
+            reply = `Aap ki ${serviceText} booking complete ho chuki hai. Invoice ready hai.`;
+          }
+        } else if (message.includes('cancel') || message.includes('khatam') || message.includes('band')) {
+          if (message.includes('yes cancel') || message.includes('yes, cancel') || message.includes('confirm cancel')) {
+            reply = `Main ne booking #${activeB.id.slice(-6).toUpperCase()} kamyabi se cancel kar di hai.`;
+            actionsList.push({ label: 'View Details', type: 'navigate', screen: 'BookingDetails', bookingId: activeB.id });
+          } else {
+            reply = `Kya aap sach mein apni ${serviceText} booking cancel karna chahte hain? Confirm karne ke liye 'Yes cancel' likhein.`;
+            actionsList.push({ label: '⚡ Confirm Cancellation', type: 'cancel_booking', bookingId: activeB.id });
+          }
+        } else if (message.includes('where') || message.includes('kahan') || message.includes('location') || message.includes('eta') || message.includes('coming')) {
+          reply = `Aap ke technician ${pName} is waqt "${activeB.status}" par hain. Distance: ${activeB.distance || 0.8} km, ETA: ~${activeB.eta || 12} mins.`;
+          actionsList.push({ label: 'Track Provider', type: 'navigate', screen: 'Tracking', bookingId: activeB.id });
+        } else if (message.includes('dispute') || message.includes('complaint') || message.includes('issue') || message.includes('masla')) {
+          reply = `Humein afsos hai. Aayein dispute file karte hain takay operations team isey check kare.`;
+          actionsList.push({ label: '⚠️ Open Dispute', type: 'open_dispute', bookingId: activeB.id });
+        } else if (message.includes('invoice') || message.includes('bill') || message.includes('pay') || message.includes('detail') || message.includes('review')) {
+          reply = `Yeh rahi aap ki booking #${activeB.id.slice(-6).toUpperCase()} ki details aur bill summary.`;
+          actionsList.push({ label: '🧾 View Invoice', type: 'navigate', screen: 'BookingDetails', bookingId: activeB.id });
+        }
+      } else {
+        // English Default
+        reply = `Your booking for ${activeB.serviceType.replace(/_/g, ' ')} is currently "${activeB.status}".`;
+        if (message.includes('status') || message.includes('kya hua') || message.includes('progress') || message.includes('order') || message.includes('accepted')) {
+          if (activeB.status === 'requested' || activeB.status === 'dispatched') {
+            reply = `Your ${activeB.serviceType.replace(/_/g, ' ')} booking is currently still requested/dispatched. We are actively matching an AI provider. I'll notify you as soon as they respond.`;
+          } else if (activeB.status === 'accepted') {
+            reply = `${pName} has accepted your ${activeB.serviceType.replace(/_/g, ' ')} booking. Current status: accepted. You can track the provider now.`;
+          } else if (activeB.status === 'en_route') {
+            reply = `Your technician ${pName} is on the way. Current status: en_route. ETA is about ${activeB.eta || 8} minutes.`;
+          } else if (activeB.status === 'in_progress') {
+            reply = `Your specialist ${pName} is currently working on the ${activeB.serviceType.replace(/_/g, ' ')}. Status: in_progress.`;
+          } else if (activeB.status === 'completed') {
+            reply = `Your ${activeB.serviceType.replace(/_/g, ' ')} booking is completed. You can review the service or open a dispute if something went wrong.`;
+          }
+        } else if (message.includes('cancel') || message.includes('khatam') || message.includes('band')) {
+          if (message.includes('yes cancel') || message.includes('yes, cancel') || message.includes('confirm cancel')) {
+            reply = `I have successfully processed your request. Your booking #${activeB.id.slice(-6).toUpperCase()} has been cancelled.`;
+            actionsList.push({ label: 'View Details', type: 'navigate', screen: 'BookingDetails', bookingId: activeB.id });
+          } else {
+            reply = `Are you sure you want to cancel your booking for ${activeB.serviceType.replace(/_/g, ' ')}? Please confirm by typing "Yes cancel it" or clicking the cancel button.`;
+            actionsList.push({ label: '⚡ Confirm Cancellation', type: 'cancel_booking', bookingId: activeB.id });
+          }
+        } else if (message.includes('where') || message.includes('kahan') || message.includes('location') || message.includes('eta') || message.includes('coming')) {
+          reply = `Your provider ${pName} is currently at status "${activeB.status}". ETA: ~${activeB.eta || 12} mins, Distance: ${activeB.distance || 0.8} km.`;
+          actionsList.push({ label: 'Track Provider', type: 'navigate', screen: 'Tracking', bookingId: activeB.id });
+        } else if (message.includes('dispute') || message.includes('complaint') || message.includes('issue') || message.includes('masla')) {
+          reply = `I understand you have an issue with the service. Let's file a formal dispute so our operations support can resolve this.`;
+          actionsList.push({ label: '⚠️ Open Dispute', type: 'open_dispute', bookingId: activeB.id });
+        } else if (message.includes('invoice') || message.includes('bill') || message.includes('pay') || message.includes('detail') || message.includes('review')) {
+          reply = `Here are your service details and invoice for booking #${activeB.id.slice(-6).toUpperCase()}.`;
+          actionsList.push({ label: '🧾 View Invoice', type: 'navigate', screen: 'BookingDetails', bookingId: activeB.id });
+        }
+      }
+
+      if (actionsList.length === 0) {
+        actionsList.push({ label: 'Track Provider', type: 'navigate', screen: 'Tracking', bookingId: activeB.id });
+        if (activeB.providerId) {
+          actionsList.push({ label: 'Chat with Provider', type: 'navigate', screen: 'ChatScreen', bookingId: activeB.id });
+        }
+      }
+
       return {
-        isComplete: false,
-        replyMessage: "We don't provide this service.",
-        intent: null
+        type: 'booking_answer',
+        message: reply || `Your booking status is "${activeB.status}".`,
+        bookingId: activeB.id,
+        bookingStatus: activeB.status,
+        actions: actionsList
       };
     }
 
-    if (!hasTime || !hasLoc) {
-      return {
-        isComplete: false,
-        replyMessage: "Please provide your location and what time you need the service.",
-        intent: null
-      };
+    let replyMessage = "";
+    if (preferredLanguage === 'ur') {
+      replyMessage = service !== 'unknown' 
+        ? `سمجھ گیا۔ مجھے آپ کی ${sLabel} کی درخواست پر کام کرنے دیں...` 
+        : "السلام علیکم! میں پاکٹ فکس کا ذہین اسسٹنٹ ہوں۔ آج میں آپ کی کیا مدد کر سکتا ہوں؟";
+    } else if (preferredLanguage === 'roman') {
+      replyMessage = service !== 'unknown' 
+        ? `Got it! Mujhe aap ki ${sLabel} request process karne dein...` 
+        : "Hello! Main PocketFix ka intelligent assistant hoon. Aaj main aap ki kya madad kar sakta hoon?";
+    } else {
+      replyMessage = service !== 'unknown' 
+        ? `Got it! Let me process your ${service.replace(/_/g, ' ')} request...` 
+        : "Hello! I am FIXIT, your intelligent service assistant. How can I help you today?";
     }
 
-    return { 
-      isComplete: true,
-      intent: { service, location: 'Unknown', time: 'ASAP', urgency: message.includes('urgent') || message.includes('jaldi') || message.includes('emergency'), description: message, confidenceScore: 0.8 }
+    return {
+      type: 'new_service_request',
+      isComplete: service !== 'unknown' && hasTime && hasLoc,
+      requiresConfirmation: service !== 'unknown' && hasTime && hasLoc,
+      replyMessage,
+      intent: service !== 'unknown' ? { 
+        service, 
+        location: 'Unknown', 
+        time: 'ASAP', 
+        urgency: message.includes('urgent') || message.includes('jaldi') || message.includes('emergency'), 
+        description: message, 
+        confidenceScore: 0.8 
+      } : null
     };
   };
 
@@ -138,43 +402,180 @@ export const extractIntent = functions
     try {
       const ai = new GoogleGenAI({ apiKey });
       const servicesList = SERVICE_CATALOG.map(s => s.id).join('|');
-      const prompt = `You are a helpful home service booking assistant for PocketFix. 
-Your goal is to extract the following details from the user's request:
-- service: (${servicesList}|unknown)
-- location: where they need the service (e.g. G-13, DHA)
-- time: when they need it (e.g. tomorrow morning, 10 AM)
-- urgency: boolean (is it an emergency?)
-- description: brief summary of the issue
+      
+      const prompt = `You are "FIXIT", the highly intelligent AI Service Operations Assistant & Workflow Orchestrator for PocketFix.
+Your job is to act as a persistent operations companion who understands the user's booking status, provider assignments, and matching decisions, and can handle follow-up queries, navigate the app, explain AI decisions, and execute actions safely.
 
-Supported Services and keywords/aliases to match:
-${SERVICE_CATALOG.map(s => `- ${s.id} (${s.displayName}): keywords: [${s.keywords.join(', ')}], aliases: [${s.aliases.join(', ')}]`).join('\n')}
+PREFERRED LANGUAGE PREFERENCE:
+- Current customer's preferred language code: "${preferredLanguage}"
+- You MUST formulate your conversational answers and responses ("message" and "replyMessage") strictly in the preferred language:
+  - If preferred language is "ur": respond in standard Urdu script characters (using Urdu vocabulary and grammar). E.g. "جی ہاں، آپ کے اے سی ٹیکنیشن..."
+  - If preferred language is "roman": respond in Roman Urdu (Urdu vocabulary and grammar but written using English alphabets). E.g. "Ji haan, aap ke AC technician..."
+  - If preferred language is "en": respond in standard conversational English.
+- Regardless of the preferred language, do NOT translate structural JSON keys, values like service types, screen names, or action labels like "Track Provider" or "Chat with Provider". Keep the action label values in English so the mobile app matches them perfectly.
+
+REAL-TIME BOOKING CONTEXT FROM FIRESTORE (Use this to answer active queries!):
+=========================================
+${bookingContextStr}
+=========================================
+
+LIFECYCLE STATUS EXPLANATIONS:
+- 'requested': Booking placed by user, dispatch matching active.
+- 'dispatched': Dispatching request to providers.
+- 'accepted': Provider accepted, preparing.
+- 'en_route': Provider is driving. Look at provider location, ETA, distance.
+- 'in_progress': Provider is currently working on the repair.
+- 'completed': Job is completed. Invoice is ready and user can leave a review.
+- 'cancelled' or 'cancelled_system': Job was cancelled.
+
+==================================================
+1. AI MESSAGE CLASSIFICATION ROUTER
+==================================================
+You must first classify every incoming user message into one of these intents:
+
+A. NEW_SERVICE_REQUEST
+User is explicitly trying to book a new service. (e.g. "I need AC repair tomorrow", "Leakage in bathroom plumber needed")
+
+B. BOOKING_STATUS_QUERY
+User is asking about an existing booking's status. (e.g. "Is my order accepted?", "Has my booking been approved?", "Status kya hai?")
+
+C. PROVIDER_STATUS_QUERY
+User is asking provider location/ETA/acceptance/status. (e.g. "Where is my provider?", "ETA component?", "When will Ali arrive?")
+
+D. BOOKING_ACTION_REQUEST
+User wants to cancel, reschedule, dispute, or review. (e.g. "Cancel my AC booking", "I need to open a dispute", "Show my bill/invoice")
+
+E. EXPLANATION_QUERY
+User asks why a provider was selected, reassigned, or priced. (e.g. "Why was Ali assigned?", "Why did my technician change?")
+
+F. GENERAL_SUPPORT_QUERY
+Support, help, privacy, billing, or general queries. (e.g. "How does payment work?", "What is your privacy policy?")
+
+==================================================
+2. BOOKING CONTEXT PRIORITY RULE
+==================================================
+CRITICAL RULE: If the customer has an active or recent booking listed in the FIRESTORE context above, and their message contains any booking keywords:
+"order", "booking", "request", "technician", "provider", "accepted", "status", "where", "ETA", "coming", "assigned", "cancel", "reschedule", "bill", "invoice", "dispute", "review", "Ali", "technician", "electrician", "plumber"
+
+Then you MUST classify it as an existing booking follow-up query (B, C, D, or E), NOT a new service request.
+For example, "Does the AC technician accept my order?" or "Has the AC technician accepted my order?" MUST be classified as BOOKING_STATUS_QUERY, not NEW_SERVICE_REQUEST.
+
+==================================================
+3. MULTI-BOOKING CLARIFICATION RULE
+==================================================
+If the user has multiple active bookings and it's ambiguous which one they are asking about, list them and ask: "Which booking are you referring to?" In the JSON output, keep type as "booking_answer", and return no action buttons until they specify.
+
+==================================================
+4. DECISION EXPLANATION RULE
+==================================================
+If the user asks "Why this provider?" or "Why was Ali assigned?", look at the system's "agent traces" telemetry for matching details. Explain that the matching engine evaluates ratings, distances, on-time scores, or that the previous provider rejected/timed-out, triggering self-healing recovery.
+
+==================================================
+5. SAFELY MANAGING ACTIONS RULE
+==================================================
+- DO NOT automatically trigger mutating actions like cancel_booking unless the user explicitly confirms it.
+- If they say "Cancel my booking", ask: "Are you sure you want to cancel your AC Repair booking? Tapping 'Yes, Cancel' below will immediately cancel the order." Do not perform the action yet, but include a cancel action chip so they can click it.
+- ONLY when they explicitly confirm (e.g., "Yes, cancel", "Please confirm cancellation", or "yes cancel"), set type to "booking_answer" and return a cancel_booking action.
+
+==================================================
+6. RESPONSE PAYLOAD SCHEMAS
+==================================================
+Depending on your classification, return ONE of these two strict JSON structures:
+
+--- SCHEMA 1: FOR NEW SERVICE REQUESTS (type: "new_service_request") ---
+Only use this if classification is "NEW_SERVICE_REQUEST".
+{
+  "type": "new_service_request",
+  "isComplete": boolean (true if standard service intent extraction like service, location, time is complete, false otherwise),
+  "requiresConfirmation": boolean (true if intent is complete and you want to show the intent confirmation card),
+  "replyMessage": "Got it! Let me process your request...",
+  "intent": { 
+     "service": "ac_repair | plumbing | electrical_wiring | home_cleaning | unknown",
+     "location": "extracted location or null",
+     "time": "extracted time or null",
+     "urgency": boolean,
+     "description": "symptoms summary or null",
+     "confidenceScore": number
+  }
+}
+
+--- SCHEMA 2: FOR ALL BOOKING QUESTIONS / SUPPORT / EXPLANATIONS (type: "booking_answer") ---
+Use this for classes B, C, D, E, and F. NEVER show the intent confirmation card for these.
+{
+  "type": "booking_answer",
+  "message": "Conversational, natural answer in English/Urdu/Roman Urdu utilizing the actual Firestore data above formulated strictly in the user's preferred language code.",
+  "bookingId": "target active/recent booking ID from Firestore",
+  "bookingStatus": "status of that booking (e.g. dispatched, accepted, en_route, etc.)",
+  "actions": [
+    { 
+      "label": "Track Provider", 
+      "type": "navigate", 
+      "screen": "Tracking", 
+      "bookingId": "booking_id"
+    },
+    { 
+      "label": "Chat with Provider", 
+      "type": "navigate", 
+      "screen": "ChatScreen", 
+      "bookingId": "booking_id"
+    }
+  ]
+}
+
+Supported Actions in actions array:
+- { "label": "Track Provider", "type": "navigate", "screen": "Tracking", "bookingId": "..." }
+- { "label": "Chat with Provider", "type": "navigate", "screen": "ChatScreen", "bookingId": "..." }
+- { "label": "View Details", "type": "navigate", "screen": "BookingDetails", "bookingId": "..." }
+- { "label": "Open Dispute", "type": "navigate", "screen": "Dispute", "bookingId": "..." }
+- { "label": "⚡ Confirm Cancellation", "type": "cancel_booking", "bookingId": "..." }
+Only include actions that are relevant and possible based on current booking status (e.g. don't track a provider if status is requested/dispatched).
 
 Conversation History:
 ${history}
 User's latest message: "${message}"
 
-If the requested service is NOT in the supported list above, set 'service' to 'unknown' and 'isComplete' to false, and set 'replyMessage' to "We don't provide this service." in the same language the user is speaking.
-If ANY of 'service', 'location', or 'time' are completely unknown or missing, set 'isComplete' to false, and provide a polite, conversational 'replyMessage' asking ONLY for the missing information in the same language the user is speaking (Urdu/Roman Urdu/English).
-If all required info is gathered, set 'isComplete' to true.
-
-Return STRICT JSON: { "isComplete": boolean, "replyMessage": string | null, "intent": { "service": string, "location": string, "time": string, "urgency": boolean, "description": string, "confidenceScore": number } }`;
+Return STRICT JSON structure:`;
 
       const response = await ai.models.generateContent({
         model: 'gemini-2.5-flash',
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.1 }
+        config: { responseMimeType: 'application/json', temperature: 0.15 }
       });
-      parsedIntent = JSON.parse(response.text || '{}');
-      reasoning = 'Extracted via Gemini 2.5 Flash';
-      await logAgentTrace({ bookingId: 'pre-booking', agentName: 'IntentAgent', action: 'ExtractIntent', input: { message, history }, output: parsedIntent, reasoning: `Confidence: ${parsedIntent.intent?.confidenceScore || 0}` });
+      
+      const parsedText = response.text?.trim() || '{}';
+      parsedIntent = JSON.parse(parsedText);
+      reasoning = 'Extracted and orchestrated via Gemini 2.5 Flash';
+      
+      await logAgentTrace({ 
+        bookingId: lastBookings[0]?.id || 'pre-booking', 
+        agentName: 'IntentAgent', 
+        action: 'OrchestrateConversation', 
+        input: { message, history }, 
+        output: parsedIntent, 
+        reasoning: `Reply: ${parsedIntent.message || parsedIntent.replyMessage || ''}. Actions: ${JSON.stringify(parsedIntent.actions || [])}` 
+      });
     } catch (e: any) {
       console.error('Gemini error:', e.message);
       parsedIntent = ruleBasedFallback();
       reasoning = 'Gemini failed → RecoveryAgent rule-based fallback';
-      await logAgentTrace({ bookingId: 'pre-booking', agentName: 'RecoveryAgent', action: 'RuleBasedParsing', input: { message }, output: parsedIntent, reasoning });
+      await logAgentTrace({ 
+        bookingId: lastBookings[0]?.id || 'pre-booking', 
+        agentName: 'RecoveryAgent', 
+        action: 'RuleBasedOrchestration', 
+        input: { message }, 
+        output: parsedIntent, 
+        reasoning 
+      });
     }
   } else {
-    await logAgentTrace({ bookingId: 'pre-booking', agentName: 'RecoveryAgent', action: 'RuleBasedParsing', input: { message }, output: parsedIntent, reasoning });
+    await logAgentTrace({ 
+      bookingId: lastBookings[0]?.id || 'pre-booking', 
+      agentName: 'RecoveryAgent', 
+      action: 'RuleBasedOrchestration', 
+      input: { message }, 
+      output: parsedIntent, 
+      reasoning 
+    });
   }
 
   return { parsedIntent, reasoning };

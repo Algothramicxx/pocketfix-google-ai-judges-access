@@ -10,6 +10,8 @@ import ProviderEarnings from '../screens/provider/ProviderEarnings';
 import ProviderNotifications from '../screens/provider/ProviderNotifications';
 import ProviderProfile from '../screens/provider/ProviderProfile';
 import AgentTraceScreen from '../screens/demo/AgentTraceScreen';
+import ProviderMessages from '../screens/provider/ProviderMessages';
+import DisputeScreen from '../screens/customer/DisputeScreen';
 
 // Secondary/Drawer Screens
 import PrivacyPolicyScreen from '../screens/secondary/PrivacyPolicyScreen';
@@ -22,6 +24,8 @@ import DocumentsScreen from '../screens/secondary/DocumentsScreen';
 import ReviewsScreen from '../screens/secondary/ReviewsScreen';
 import ServicesPricingScreen from '../screens/secondary/ServicesPricingScreen';
 import ServiceRadiusScreen from '../screens/secondary/ServiceRadiusScreen';
+import ChatScreen from '../screens/secondary/ChatScreen';
+import BookingDetailsScreen from '../screens/secondary/BookingDetailsScreen';
 
 // ─── Stack Creators for Tabs ──────────────────────────────────────────
 const DashboardStack = createNativeStackNavigator();
@@ -52,21 +56,12 @@ function EarningsStackScreen() {
   );
 }
 
-const NotificationsStack = createNativeStackNavigator();
-function NotificationsStackScreen() {
+const MessagesStack = createNativeStackNavigator();
+function MessagesStackScreen() {
   return (
-    <NotificationsStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-      <NotificationsStack.Screen name="NotificationsMain" component={ProviderNotifications} />
-    </NotificationsStack.Navigator>
-  );
-}
-
-const ProfileStack = createNativeStackNavigator();
-function ProfileStackScreen() {
-  return (
-    <ProfileStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-      <ProfileStack.Screen name="ProfileMain" component={ProviderProfile} />
-    </ProfileStack.Navigator>
+    <MessagesStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+      <MessagesStack.Screen name="MessagesMain" component={ProviderMessages} />
+    </MessagesStack.Navigator>
   );
 }
 
@@ -82,9 +77,9 @@ function ProviderTabNavigator() {
     >
       <Tab.Screen name="DashboardTab" component={DashboardStackScreen} />
       <Tab.Screen name="JobsTab" component={JobsStackScreen} />
+      <Tab.Screen name="MessagesTab" component={MessagesStackScreen} />
       <Tab.Screen name="EarningsTab" component={EarningsStackScreen} />
-      <Tab.Screen name="NotificationsTab" component={NotificationsStackScreen} />
-      <Tab.Screen name="ProfileTab" component={ProfileStackScreen} />
+      <Tab.Screen name="TracesTab" component={AgentTraceScreen} />
     </Tab.Navigator>
   );
 }
@@ -107,6 +102,11 @@ export default function ProviderNavigator() {
       <ProviderAppStack.Screen name="Reviews" component={ReviewsScreen} />
       <ProviderAppStack.Screen name="ServicesPricing" component={ServicesPricingScreen} />
       <ProviderAppStack.Screen name="ServiceRadius" component={ServiceRadiusScreen} />
+      <ProviderAppStack.Screen name="Profile" component={ProviderProfile} />
+      <ProviderAppStack.Screen name="Notifications" component={ProviderNotifications} />
+      <ProviderAppStack.Screen name="Dispute" component={DisputeScreen} />
+      <ProviderAppStack.Screen name="ChatScreen" component={ChatScreen} />
+      <ProviderAppStack.Screen name="BookingDetails" component={BookingDetailsScreen} />
     </ProviderAppStack.Navigator>
   );
 }

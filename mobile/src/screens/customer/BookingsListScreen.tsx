@@ -7,8 +7,11 @@ import StatusChip from '../../components/StatusChip';
 import { EmptyState, LoadingState, SkeletonCard } from '../../components/EmptyState';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
+import { useTranslation } from 'react-i18next';
 
 export default function BookingsListScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUr = i18n.language === 'ur';
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,10 +49,10 @@ export default function BookingsListScreen({ navigation }: any) {
 
       {/* Tabs */}
       <View style={styles.tabs}>
-        {(['upcoming', 'past'] as const).map((t) => (
-          <TouchableOpacity key={t} style={[styles.tab, tab === t && styles.tabActive]} onPress={() => setTab(t)}>
-            <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>
-              {t === 'upcoming' ? 'Upcoming' : 'Past'}
+        {(['upcoming', 'past'] as const).map((tValue) => (
+          <TouchableOpacity key={tValue} style={[styles.tab, tab === tValue && styles.tabActive]} onPress={() => setTab(tValue)}>
+            <Text style={[styles.tabText, tab === tValue && styles.tabTextActive]}>
+              {tValue === 'upcoming' ? t('booking.tabUpcoming') : t('booking.tabPast')}
             </Text>
           </TouchableOpacity>
         ))}
@@ -62,9 +65,9 @@ export default function BookingsListScreen({ navigation }: any) {
       ) : bookings.length === 0 ? (
         <EmptyState
           icon={tab === 'upcoming' ? '📋' : '📦'}
-          title={tab === 'upcoming' ? 'No Upcoming Bookings' : 'No Past Bookings'}
-          subtitle="Your bookings will appear here once you request a service."
-          action={{ label: 'Book a Service', onPress: () => navigation.navigate('ExploreTab') }}
+          title={tab === 'upcoming' ? t('booking.noUpcomingBookings') : t('booking.noPastBookings')}
+          subtitle={t('booking.bookingsEmptySub')}
+          action={{ label: t('booking.bookServiceBtn'), onPress: () => navigation.navigate('ExploreTab') }}
         />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
@@ -80,24 +83,26 @@ export default function BookingsListScreen({ navigation }: any) {
                   <Text style={{ fontSize: 18 }}>🔧</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardService}>
-                    {(b.serviceType || b.parsedIntent?.service || 'Service').replace(/_/g, ' ')}
+                  <Text style={[styles.cardService, isUr && { textAlign: 'right' }]}>
+                    {b.serviceType ? t('home.serviceList.' + b.serviceType) : (b.parsedIntent?.service ? t('home.serviceList.' + b.parsedIntent.service) : t('common.details'))}
                   </Text>
-                  <Text style={styles.cardProvider}>{b.providerName || 'Assigned Provider'}</Text>
+                  <Text style={[styles.cardProvider, isUr && { textAlign: 'right' }]}>
+                    {b.providerName || t('booking.noProviderAssigned')}
+                  </Text>
                 </View>
                 <StatusChip status={b.status} size="sm" />
               </View>
-              <View style={styles.cardMeta}>
-                <Text style={styles.metaItem}>📅 {b.createdAt?.toDate?.()?.toLocaleDateString() || 'Today'}</Text>
+              <View style={[styles.cardMeta, isUr && { flexDirection: 'row-reverse' }]}>
+                <Text style={styles.metaItem}>📅 {b.createdAt?.toDate?.()?.toLocaleDateString() || t('common.loading')}</Text>
                 <Text style={styles.metaItem}>🕐 {b.createdAt?.toDate?.()?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || ''}</Text>
               </View>
               {tab === 'upcoming' && ['dispatched', 'accepted'].includes(b.status) && (
                 <View style={styles.cardActions}>
                   <TouchableOpacity style={styles.actionBtn}>
-                    <Text style={[styles.actionText, { color: Colors.primary }]}>Reschedule</Text>
+                    <Text style={[styles.actionText, { color: Colors.primary }]}>{t('booking.reschedule')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.actionBtn, { backgroundColor: Colors.errorBg }]}>
-                    <Text style={[styles.actionText, { color: Colors.error }]}>Cancel</Text>
+                    <Text style={[styles.actionText, { color: Colors.error }]}>{t('booking.cancel')}</Text>
                   </TouchableOpacity>
                 </View>
               )}

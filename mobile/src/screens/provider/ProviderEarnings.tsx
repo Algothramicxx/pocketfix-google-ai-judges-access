@@ -4,8 +4,13 @@ import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
+import { useTranslation } from 'react-i18next';
 
 export default function ProviderEarnings() {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const user = useAuthStore(state => state.user);
   const [completedJobs, setCompletedJobs] = useState<any[]>([]);
   const [allJobs, setAllJobs] = useState<any[]>([]);
@@ -79,91 +84,99 @@ export default function ProviderEarnings() {
   // Performance Insights Logic
   const bestDayData = [...weeklyData].sort((a, b) => b.amount - a.amount)[0];
   const bestDayInsight = bestDayData.amount > 0 
-    ? `You perform best on ${bestDayData.day}s with peak revenue of PKR ${bestDayData.amount}.`
-    : `Complete more jobs to unlock personalized demand mapping insights.`;
+    ? t('provider.earnings.bestDayInsight', { day: t(`days.${bestDayData.day}`), amount: bestDayData.amount })
+    : t('provider.earnings.noDayInsight');
 
   const cancellationImpact = allJobs.length > 0 && providerCancelled.length > 0
-    ? `Your ${cancellationRate}% cancellation rate is affecting matchmaking priority.`
-    : `Zero cancellations! You are currently receiving maximum dispatch priority.`;
+    ? t('provider.earnings.cancellationImpactBad', { rate: cancellationRate })
+    : t('provider.earnings.cancellationImpactGood');
 
   return (
     <ScrollView style={styles.bg} contentContainerStyle={styles.container}>
-      <Text style={styles.headerTitle}>Operational Earnings & Analytics</Text>
+      <Text style={[styles.headerTitle, { textAlign: textAlignment }]}>
+        {t('provider.earnings.headerTitle')}
+      </Text>
 
       {/* Revenue summary dashboard */}
       <View style={styles.summaryCard}>
-        <View style={styles.summaryRow}>
-          <View>
-            <Text style={styles.summaryLabel}>Total Revenue</Text>
-            <Text style={styles.summaryAmount}>PKR {totalNet.toLocaleString()}</Text>
+        <View style={[styles.summaryRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <View style={{ alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+            <Text style={[styles.summaryLabel, { textAlign: textAlignment }]}>
+              {t('provider.earnings.totalRevenue')}
+            </Text>
+            <Text style={[styles.summaryAmount, { textAlign: textAlignment }]}>
+              {t('common.pkr')} {totalNet.toLocaleString()}
+            </Text>
           </View>
           <View style={styles.trendBadge}>
-            <Text style={styles.trendText}>Live Data</Text>
+            <Text style={styles.trendText}>{t('provider.earnings.liveData')}</Text>
           </View>
         </View>
         <View style={styles.divider} />
-        <View style={styles.gridStats}>
+        <View style={[styles.gridStats, isUrdu && { flexDirection: 'row-reverse' }]}>
           <View style={styles.statCell}>
-            <Text style={styles.cellLabel}>Completed Jobs</Text>
+            <Text style={styles.cellLabel}>{t('provider.earnings.completedJobs')}</Text>
             <Text style={styles.cellVal}>{completedJobs.length}</Text>
           </View>
           <View style={styles.statCell}>
-            <Text style={styles.cellLabel}>Est. Hours</Text>
-            <Text style={styles.cellVal}>{hoursOnline}h</Text>
+            <Text style={styles.cellLabel}>{t('provider.earnings.estHours')}</Text>
+            <Text style={styles.cellVal}>{hoursOnline}{t('provider.earnings.hSuffix')}</Text>
           </View>
           <View style={styles.statCell}>
-            <Text style={styles.cellLabel}>Average / Job</Text>
-            <Text style={styles.cellVal}>PKR {Math.round(averageJob).toLocaleString()}</Text>
+            <Text style={styles.cellLabel}>{t('provider.earnings.avgPerJob')}</Text>
+            <Text style={styles.cellVal}>{t('common.pkr')} {Math.round(averageJob).toLocaleString()}</Text>
           </View>
         </View>
       </View>
 
       {/* Performance Insights Dashboard */}
       <View style={styles.aiCard}>
-        <View style={styles.aiHeader}>
-          <Text style={styles.aiSparkIcon}>🧠</Text>
-          <Text style={styles.aiTitle}>AI Performance Insights</Text>
+        <View style={[styles.aiHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <Text style={[styles.aiSparkIcon, isUrdu ? { marginLeft: 0, marginRight: 8 } : { marginRight: 8, marginLeft: 0 }]}>🧠</Text>
+          <Text style={[styles.aiTitle, { textAlign: textAlignment }]}>{t('provider.earnings.aiInsightsTitle')}</Text>
         </View>
-        <View style={styles.aiTipRow}>
-          <Text style={styles.aiTipBullet}>💡</Text>
-          <Text style={styles.aiTipText}>{bestDayInsight} Maintaining availability during these peaks increases hourly utilization by ~34%.</Text>
+        <View style={[styles.aiTipRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <Text style={[styles.aiTipBullet, isUrdu ? { marginLeft: Spacing.sm, marginRight: 0 } : { marginRight: Spacing.sm, marginLeft: 0 }]}>💡</Text>
+          <Text style={[styles.aiTipText, { textAlign: textAlignment }]}>
+            {bestDayInsight} {bestDayData.amount > 0 ? t('provider.earnings.bestDayTip') : ''}
+          </Text>
         </View>
-        <View style={styles.aiTipRow}>
-          <Text style={styles.aiTipBullet}>🛡️</Text>
-          <Text style={styles.aiTipText}>{cancellationImpact}</Text>
+        <View style={[styles.aiTipRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <Text style={[styles.aiTipBullet, isUrdu ? { marginLeft: Spacing.sm, marginRight: 0 } : { marginRight: Spacing.sm, marginLeft: 0 }]}>🛡️</Text>
+          <Text style={[styles.aiTipText, { textAlign: textAlignment }]}>{cancellationImpact}</Text>
         </View>
       </View>
 
       {/* Premium Pure-CSS Bar Chart */}
-      <Text style={styles.sectionTitle}>7-Day Revenue Trend</Text>
+      <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('provider.earnings.revenueTrendTitle')}</Text>
       <View style={styles.chartCard}>
-        <View style={styles.chartCanvas}>
+        <View style={[styles.chartCanvas, isUrdu && { flexDirection: 'row-reverse' }]}>
           {sortedWeeklyData.map((d, index) => (
             <View key={index} style={styles.chartCol}>
-              <Text style={styles.colAmount}>{(d.amount / 1000).toFixed(1)}k</Text>
+              <Text style={styles.colAmount}>{(d.amount / 1000).toFixed(1)}{t('provider.earnings.kSuffix')}</Text>
               <View style={[styles.chartBar, { height: d.height }]} />
-              <Text style={styles.colDay}>{d.day}</Text>
+              <Text style={styles.colDay}>{t(`days.${d.day}`)}</Text>
             </View>
           ))}
         </View>
       </View>
 
       {/* Quality Score Metrics */}
-      <Text style={styles.sectionTitle}>Operational Performance Metrics</Text>
+      <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('provider.earnings.performanceMetricsTitle')}</Text>
       <View style={styles.metricsCard}>
-        <View style={styles.metricItem}>
-          <View style={styles.metricLabelCol}>
-            <Text style={styles.metricTitle}>Acceptance Rate</Text>
-            <Text style={styles.metricSub}>Percentage of dispatched match offers accepted</Text>
+        <View style={[styles.metricItem, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <View style={[styles.metricLabelCol, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+            <Text style={[styles.metricTitle, { textAlign: textAlignment }]}>{t('provider.earnings.acceptanceRate')}</Text>
+            <Text style={[styles.metricSub, { textAlign: textAlignment }]}>{t('provider.earnings.acceptanceRateSub')}</Text>
           </View>
           <Text style={[styles.metricValue, { color: Colors.success }]}>{acceptanceRate}%</Text>
         </View>
         <View style={styles.divider} />
 
-        <View style={styles.metricItem}>
-          <View style={styles.metricLabelCol}>
-            <Text style={styles.metricTitle}>Cancellation Safety Rate</Text>
-            <Text style={styles.metricSub}>Completed vs cancelled bookings</Text>
+        <View style={[styles.metricItem, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <View style={[styles.metricLabelCol, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+            <Text style={[styles.metricTitle, { textAlign: textAlignment }]}>{t('provider.earnings.cancellationSafetyRate')}</Text>
+            <Text style={[styles.metricSub, { textAlign: textAlignment }]}>{t('provider.earnings.cancellationSafetyRateSub')}</Text>
           </View>
           <Text style={[styles.metricValue, { color: parseFloat(cancellationRate) > 10 ? Colors.error : Colors.success }]}>
             {cancellationRate}%
@@ -171,10 +184,10 @@ export default function ProviderEarnings() {
         </View>
         <View style={styles.divider} />
 
-        <View style={styles.metricItem}>
-          <View style={styles.metricLabelCol}>
-            <Text style={styles.metricTitle}>Customer Satisfaction rating</Text>
-            <Text style={styles.metricSub}>Accumulated stars from completed jobs</Text>
+        <View style={[styles.metricItem, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <View style={[styles.metricLabelCol, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+            <Text style={[styles.metricTitle, { textAlign: textAlignment }]}>{t('provider.earnings.customerSatisfaction')}</Text>
+            <Text style={[styles.metricSub, { textAlign: textAlignment }]}>{t('provider.earnings.customerSatisfactionSub')}</Text>
           </View>
           <Text style={[styles.metricValue, { color: Colors.warning }]}>4.9⭐</Text>
         </View>
@@ -182,7 +195,7 @@ export default function ProviderEarnings() {
 
       {/* Payout Options */}
       <TouchableOpacity style={styles.payoutBtn}>
-        <Text style={styles.payoutBtnText}>🏦 Withdraw Revenue to Bank Account</Text>
+        <Text style={styles.payoutBtnText}>🏦 {t('provider.earnings.withdrawBtn')}</Text>
       </TouchableOpacity>
     </ScrollView>
   );

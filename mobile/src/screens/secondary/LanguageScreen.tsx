@@ -2,20 +2,50 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
+import { useTranslation } from 'react-i18next';
+import { useAuthStore } from '../../store/authStore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LANGUAGES = [
   { id: 'en', title: 'English', native: 'English', sub: 'Standard operational language' },
   { id: 'ur', title: 'Urdu', native: 'اردو', sub: 'مکمل اردو انٹرفیس اور صوتی مدد' },
-  { id: 'ur_roman', title: 'Roman Urdu', native: 'Roman Urdu', sub: 'Urdu words using English script' },
+  { id: 'roman', title: 'Roman Urdu', native: 'Roman Urdu', sub: 'Urdu words using English script' },
 ];
 
 export default function LanguageScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
-  const [selected, setSelected] = useState('en');
+  const { t, i18n } = useTranslation();
+  const { user, updateUserDoc, setPreferredLanguage } = useAuthStore();
+  
+  // Set default selection based on currently active i18n language
+  const [selected, setSelected] = useState(i18n.language || 'en');
 
-  const handleSave = () => {
-    Alert.alert("Success", "Language settings saved. The system is re-indexing matching configurations.");
-    navigation.goBack();
+  const handleSave = async () => {
+    try {
+      // 1. Change UI language instantly
+      await i18n.changeLanguage(selected);
+      
+      // 2. Persist selection to local storage
+      await AsyncStorage.setItem('preferredLanguage', selected);
+
+      // 3. Persist to Firestore if user is authenticated
+      if (user?.uid) {
+        await updateUserDoc(user.uid, { preferredLanguage: selected as 'en' | 'ur' | 'roman' });
+        setPreferredLanguage(selected as 'en' | 'ur' | 'roman');
+      }
+
+      // 4. Alert success message in the newly selected language
+      Alert.alert(
+        t('common.success'),
+        selected === 'ur' ? 'زبان کی ترتیبات کامیابی کے ساتھ محفوظ ہوگئیں۔' :
+        selected === 'roman' ? 'Language settings kamyabi se save ho gayi hain.' :
+        'Language settings successfully saved.'
+      );
+      
+      navigation.goBack();
+    } catch (err: any) {
+      Alert.alert(t('common.error') || 'Error', err.message || 'Failed to update language');
+    }
   };
 
   return (
@@ -24,12 +54,12 @@ export default function LanguageScreen({ navigation }: any) {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={styles.backArrow}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Select Language</Text>
+        <Text style={styles.headerTitle}>{t('settings.appLanguage')}</Text>
         <View style={{ width: 28 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>Preferred Language</Text>
+        <Text style={styles.sectionTitle}>{t('settings.preferences')}</Text>
         {LANGUAGES.map((lang) => {
           const isSelected = selected === lang.id;
           return (
@@ -52,7 +82,7 @@ export default function LanguageScreen({ navigation }: any) {
         })}
 
         <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-          <Text style={styles.saveText}>Save Changes</Text>
+          <Text style={styles.saveText}>{t('common.saveChanges')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>

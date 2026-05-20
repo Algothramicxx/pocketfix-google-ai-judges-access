@@ -3,16 +3,18 @@ import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from 're
 import { Colors, Shadows, Radius } from '../theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 const TABS = [
-  { key: 'ExploreTab', icon: '🔍', activeIcon: '🔍', label: 'Explore' },
-  { key: 'BookingsTab', icon: '📋', activeIcon: '📋', label: 'Bookings' },
-  { key: 'MessagesTab', icon: '💬', activeIcon: '💬', label: 'Chat' },
-  { key: 'TracesTab', icon: '⚡', activeIcon: '⚡', label: 'AI Logs' },
-  { key: 'ProfileTab', icon: '👤', activeIcon: '👤', label: 'Profile' },
+  { key: 'ExploreTab', icon: '🔍', activeIcon: '🔍', labelKey: 'navigation.explore', defaultLabel: 'Explore' },
+  { key: 'AIChatTab', icon: '🤖', activeIcon: '🤖', labelKey: 'navigation.aiChat', defaultLabel: 'AI Chat' },
+  { key: 'BookingsTab', icon: '📋', activeIcon: '📋', labelKey: 'navigation.bookings', defaultLabel: 'Bookings' },
+  { key: 'MessagesTab', icon: '💬', activeIcon: '💬', labelKey: 'navigation.messages', defaultLabel: 'Messages' },
+  { key: 'TracesTab', icon: '⚡', activeIcon: '⚡', labelKey: 'navigation.aiLogs', defaultLabel: 'AI Logs' },
 ];
 
 function TabItem({ tab, active, onPress }: { tab: typeof TABS[0]; active: boolean; onPress: () => void }) {
+  const { t } = useTranslation();
   const scale = useRef(new Animated.Value(1)).current;
   const opacity = useRef(new Animated.Value(0.55)).current;
   const dotScale = useRef(new Animated.Value(0)).current;
@@ -38,7 +40,7 @@ function TabItem({ tab, active, onPress }: { tab: typeof TABS[0]; active: boolea
         styles.label, 
         active && styles.labelActive, 
         { opacity }
-      ]}>{tab.label}</Animated.Text>
+      ]}>{t(tab.labelKey, tab.defaultLabel)}</Animated.Text>
       <Animated.View style={[
         styles.dot, 
         { transform: [{ scale: dotScale }] }
@@ -53,7 +55,13 @@ export default function CustomTabBar({ state, descriptors, navigation }: any) {
   const focusedRouteName = getFocusedRouteNameFromRoute(activeRoute) ?? activeRoute.name;
   
   // Hide bottom tab bar in full chat/message screens to optimize real-estate
-  if (focusedRouteName === 'AIChat' || focusedRouteName === 'MessagesTab') {
+  if (
+    focusedRouteName === 'AIChat' ||
+    focusedRouteName === 'AIChatMain' ||
+    focusedRouteName === 'AIChatTab' ||
+    focusedRouteName === 'MessagesTab' ||
+    focusedRouteName === 'ChatScreen'
+  ) {
     return null;
   }
 

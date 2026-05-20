@@ -2,13 +2,14 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import MapView, { Marker, Circle } from 'react-native-maps';
-import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
+import { Colors, Spacing, Radius, Shadows } from '../../theme/tokens';
 import { useAuthStore } from '../../store/authStore';
 import { doc, onSnapshot, updateDoc, serverTimestamp, collection, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDrawer } from '../../context/DrawerContext';
 import { KARACHI_DHA_CENTER } from '../../lib/locationUtils';
+import { useTranslation } from 'react-i18next';
 
 const SPECIALIZATIONS = [
   'Inverter AC Specialist', 'Split AC Servicing', 'Leak Detection & Gas Refill',
@@ -16,6 +17,11 @@ const SPECIALIZATIONS = [
 ];
 
 export default function ProviderProfile() {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+  const flexDirection = isUrdu ? 'row-reverse' : 'row';
+
   const user = useAuthStore(state => state.user);
   const logout = useAuthStore(state => state.logout);
   const { openDrawer } = useDrawer();
@@ -83,10 +89,16 @@ export default function ProviderProfile() {
         location: { lat: latitude, lng: longitude },
         updatedAt: serverTimestamp()
       });
-      Alert.alert("Success 🎉", "Partner profile coordinates & service settings saved successfully.");
+      Alert.alert(
+        t('provider.profile.saveSuccessTitle'),
+        t('provider.profile.saveSuccessMsg')
+      );
     } catch (e: any) {
       console.error(e);
-      Alert.alert("Error", "Failed to update profile: " + e.message);
+      Alert.alert(
+        t('provider.profile.saveErrorTitle'),
+        t('provider.profile.saveErrorMsg', { message: e.message })
+      );
     } finally {
       setUpdating(false);
     }
@@ -111,12 +123,14 @@ export default function ProviderProfile() {
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
       {/* Premium Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
+        <View style={[styles.headerLeft, isUrdu && { flexDirection: 'row-reverse' }]}>
           <TouchableOpacity style={styles.hamburgerBtn} onPress={openDrawer} activeOpacity={0.7}>
             <Text style={styles.hamburgerText}>☰</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Partner Profile</Text>
+          <Text style={[styles.headerTitle, { textAlign: textAlignment }]}>
+            {t('provider.profile.headerTitle')}
+          </Text>
         </View>
         <TouchableOpacity 
           style={styles.saveBtn} 
@@ -127,7 +141,7 @@ export default function ProviderProfile() {
           {updating ? (
             <ActivityIndicator size="small" color="#FFF" />
           ) : (
-            <Text style={styles.saveBtnText}>Save</Text>
+            <Text style={styles.saveBtnText}>{t('provider.profile.save')}</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -140,49 +154,69 @@ export default function ProviderProfile() {
               {(providerData?.name || 'Helper').slice(0, 2).toUpperCase()}
             </Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.provTitle}>Registered Specialist</Text>
-            <Text style={styles.provName}>{providerData?.name || 'Partner Specialist'}</Text>
+          <View style={{ width: '100%', alignItems: 'center' }}>
+            <Text style={[styles.provTitle, { textAlign: 'center' }]}>
+              {t('provider.profile.registeredSpecialist')}
+            </Text>
+            <Text style={[styles.provName, { textAlign: 'center' }]}>
+              {providerData?.name || t('provider.profile.registeredSpecialist')}
+            </Text>
           </View>
           
-          <View style={styles.ratingRow}>
+          <View style={[styles.ratingRow, isUrdu && { flexDirection: 'row-reverse' }]}>
             <Text style={styles.ratingStars}>⭐️</Text>
             <Text style={styles.ratingText}>
-              {Number(ratingScore).toFixed(1)} rating · {bookingCount} completed jobs
+              {t('provider.profile.ratingJobs', { rating: Number(ratingScore).toFixed(1), count: bookingCount })}
             </Text>
           </View>
         </View>
 
         {/* Adjust Base Pricing */}
-        <Text style={styles.sectionTitle}>Adjust Service Rates</Text>
+        <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>
+          {t('provider.profile.adjustRates')}
+        </Text>
         <View style={styles.adjustCard}>
-          <Text style={styles.adjustLabel}>Base Consultation Rate (PKR)</Text>
-          <View style={styles.pricingRow}>
+          <Text style={[styles.adjustLabel, { textAlign: textAlignment }]}>
+            {t('provider.profile.baseRateLabel')}
+          </Text>
+          <View style={[styles.pricingRow, isUrdu && { flexDirection: 'row-reverse' }]}>
             <TouchableOpacity style={styles.priceAdjustBtn} onPress={() => setBaseRate(Math.max(500, baseRate - 100))} activeOpacity={0.7}>
               <Text style={styles.priceAdjustText}>-</Text>
             </TouchableOpacity>
-            <Text style={styles.priceValue}>PKR {baseRate.toLocaleString()}</Text>
+            <Text style={styles.priceValue}>
+              {t('provider.profile.pkrAmount', { amount: baseRate.toLocaleString() })}
+            </Text>
             <TouchableOpacity style={styles.priceAdjustBtn} onPress={() => setBaseRate(baseRate + 100)} activeOpacity={0.7}>
               <Text style={styles.priceAdjustText}>+</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.adjustHint}>Applied as starting rate for dispatched match invitations.</Text>
+          <Text style={[styles.adjustHint, { textAlign: textAlignment }]}>
+            {t('provider.profile.adjustHint')}
+          </Text>
         </View>
 
         {/* Travel Service Radius */}
-        <Text style={styles.sectionTitle}>Travel Service Area</Text>
+        <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>
+          {t('provider.profile.travelArea')}
+        </Text>
         <View style={styles.adjustCard}>
-          <Text style={styles.adjustLabel}>Maximum Dispatch Radius (km)</Text>
-          <View style={styles.pricingRow}>
+          <Text style={[styles.adjustLabel, { textAlign: textAlignment }]}>
+            {t('provider.profile.maxRadiusLabel')}
+          </Text>
+          <View style={[styles.pricingRow, isUrdu && { flexDirection: 'row-reverse' }]}>
             <TouchableOpacity style={styles.priceAdjustBtn} onPress={() => setRadius(Math.max(2, radius - 1))} activeOpacity={0.7}>
               <Text style={styles.priceAdjustText}>-</Text>
             </TouchableOpacity>
-            <Text style={styles.priceValue}>{radius} km</Text>
+            <Text style={styles.priceValue}>
+              {t('provider.profile.kmValue', { radius })}
+            </Text>
             <TouchableOpacity style={styles.priceAdjustBtn} onPress={() => setRadius(radius + 1)} activeOpacity={0.7}>
               <Text style={styles.priceAdjustText}>+</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.adjustHint}>Your location will be discoverable within this travel boundary.</Text>
+          <Text style={[styles.adjustHint, { textAlign: textAlignment }]}>
+            {t('provider.profile.radiusHint')}
+          </Text>
 
           {/* Interactive Radius Mapping Display */}
           <View style={styles.mapWrapper}>
@@ -201,8 +235,8 @@ export default function ProviderProfile() {
                 coordinate={{ latitude, longitude }}
                 draggable
                 onDragEnd={handleMarkerDragEnd}
-                title="Service Base Coordinates"
-                description="Drag to set your central service zone"
+                title={t('provider.profile.markerTitle')}
+                description={t('provider.profile.markerDesc')}
               />
               <Circle
                 center={{ latitude, longitude }}
@@ -216,19 +250,23 @@ export default function ProviderProfile() {
             {/* Visual coverage HUD */}
             <View style={styles.mapHud}>
               <Text style={styles.mapHudText}>
-                📍 Coordinates: {latitude.toFixed(4)}° N, {longitude.toFixed(4)}° E
+                {t('provider.profile.coordsHud', { lat: latitude.toFixed(4), lng: longitude.toFixed(4) })}
               </Text>
             </View>
           </View>
         </View>
 
         {/* Specializations list */}
-        <Text style={styles.sectionTitle}>Service Specializations</Text>
+        <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>
+          {t('provider.profile.specializations')}
+        </Text>
         <View style={styles.specCard}>
           {SPECIALIZATIONS.length === 0 ? (
-            <Text style={styles.emptyText}>No specializations set.</Text>
+            <Text style={[styles.emptyText, { textAlign: textAlignment }]}>
+              {t('provider.profile.emptySpecializations')}
+            </Text>
           ) : (
-            <View style={styles.specGrid}>
+            <View style={[styles.specGrid, isUrdu && { flexDirection: 'row-reverse' }]}>
               {SPECIALIZATIONS.map((spec) => {
                 const active = selectedSpecs.includes(spec);
                 return (
@@ -238,8 +276,8 @@ export default function ProviderProfile() {
                     onPress={() => toggleSpec(spec)}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.specChipText, active && styles.specChipTextActive]}>
-                      {spec}
+                    <Text style={[styles.specChipText, active && styles.specChipTextActive, { textAlign: textAlignment }]}>
+                      {t('provider.profile.specs.' + spec, { defaultValue: spec })}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -249,28 +287,38 @@ export default function ProviderProfile() {
         </View>
 
         {/* Verification Checklist */}
-        <Text style={styles.sectionTitle}>Verification Status & Documents</Text>
+        <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>
+          {t('provider.profile.verificationTitle')}
+        </Text>
         <View style={styles.verifyCard}>
-          <View style={styles.verifyItem}>
+          <View style={[styles.verifyItem, isUrdu && { flexDirection: 'row-reverse' }]}>
             <Text style={styles.verifyIcon}>✅</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.verifyTitle}>Mobile OTP Authenticated</Text>
-              <Text style={styles.verifySub}>Confirmed via Firebase Auth state</Text>
+            <View style={{ flex: 1, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+              <Text style={[styles.verifyTitle, { textAlign: textAlignment }]}>
+                {t('provider.profile.otpTitle')}
+              </Text>
+              <Text style={[styles.verifySub, { textAlign: textAlignment }]}>
+                {t('provider.profile.otpSub')}
+              </Text>
             </View>
           </View>
           <View style={styles.divider} />
-          <View style={styles.verifyItem}>
+          <View style={[styles.verifyItem, isUrdu && { flexDirection: 'row-reverse' }]}>
             <Text style={styles.verifyIcon}>✅</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.verifyTitle}>Identity & Skills Cleared</Text>
-              <Text style={styles.verifySub}>Background vetting check passed</Text>
+            <View style={{ flex: 1, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+              <Text style={[styles.verifyTitle, { textAlign: textAlignment }]}>
+                {t('provider.profile.skillsTitle')}
+              </Text>
+              <Text style={[styles.verifySub, { textAlign: textAlignment }]}>
+                {t('provider.profile.skillsSub')}
+              </Text>
             </View>
           </View>
         </View>
 
         {/* Logout Button */}
         <TouchableOpacity style={styles.logoutBtn} onPress={logout} activeOpacity={0.8}>
-          <Text style={styles.logoutBtnText}>Log Out Account</Text>
+          <Text style={styles.logoutBtnText}>{t('provider.profile.logout')}</Text>
         </TouchableOpacity>
 
         <View style={{ height: 120 }} />

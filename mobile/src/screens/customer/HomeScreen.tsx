@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions, Platform
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions, Platform, ActivityIndicator
 } from 'react-native';
 import { useAuthStore } from '../../store/authStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,23 +8,28 @@ import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens
 import { SERVICE_CATALOG } from '../../constants/services';
 import { seedProvidersIfNeeded } from '../../lib/seeder';
 import { useDrawer } from '../../context/DrawerContext';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-
-const { width } = Dimensions.get('window');
-
-const RECOMMENDED = [
-  { id: '1', name: 'Sarah Khan', rating: 4.9, service: 'AC Specialist', dist: '1.2 km', match: 98, icon: '❄️' },
-  { id: '2', name: 'Ahmed Raza', rating: 4.8, service: 'Plumbing Expert', dist: '2.4 km', match: 95, icon: '🔧' },
-  { id: '3', name: 'Zara Malik', rating: 4.7, service: 'Electrical Engineer', dist: '0.8 km', match: 92, icon: '⚡' },
-];
+import { KARACHI_DHA_CENTER, getHaversineDistance } from '../../lib/locationUtils';
+import { useTranslation } from 'react-i18next';
 
 export default function HomeScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const user = useAuthStore((s) => s.user);
   const insets = useSafeAreaInsets();
-  const firstName = user?.name?.split(' ')[0] || 'there';
+  const firstName = user?.name?.split(' ')[0] || t('home.guest');
   const { openDrawer } = useDrawer();
   const [selectedAddress, setSelectedAddress] = useState('DHA Phase 5, Karachi');
+  const [customerCoords, setCustomerCoords] = useState({
+    latitude: KARACHI_DHA_CENTER.latitude,
+    longitude: KARACHI_DHA_CENTER.longitude,
+  });
+
+  const [recommended, setRecommended] = useState<any[]>([]);
+  const [loadingRecommended, setLoadingRecommended] = useState(true);
 
   useEffect(() => {
     // Automatically seed Firestore with providers on first app launch
@@ -42,6 +47,18 @@ export default function HomeScreen({ navigation }: any) {
         } else if (data.address) {
           setSelectedAddress(data.address);
         }
+
+        if (data.selectedAddress?.latitude && data.selectedAddress?.longitude) {
+          setCustomerCoords({
+            latitude: data.selectedAddress.latitude,
+            longitude: data.selectedAddress.longitude,
+          });
+        } else if (data.addresses && data.addresses[0]?.latitude) {
+          setCustomerCoords({
+            latitude: data.addresses[0].latitude,
+            longitude: data.addresses[0].longitude,
+          });
+        }
       }
     }, (err) => {
       console.warn("Home screen location listener failed", err);
@@ -49,25 +66,75 @@ export default function HomeScreen({ navigation }: any) {
     return () => unsub();
   }, [user]);
 
+  // Fetch recommended providers from Firestore
+  useEffect(() => {
+    const fetchRecommended = async () => {
+      try {
+        const q = query(
+          collection(db, 'providers'),
+          where('isOnline', '==', true),
+          limit(5)
+        );
+        const querySnapshot = await getDocs(q);
+        const list: any[] = [];
+        querySnapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          
+          const firstSkillId = data.skills?.[0] || 'ac_repair';
+          const matchedService = SERVICE_CATALOG.find((s) => s.id === firstSkillId);
+          const serviceName = matchedService?.displayName || t('home.specialist', 'Specialist');
+          const icon = matchedService?.icon || '🛠️';
+
+          const ratingVal = data.rating || 4.8;
+          const matchPercent = Math.round(90 + (ratingVal - 4) * 10);
+
+          list.push({
+            id: docSnap.id,
+            name: data.name,
+            rating: ratingVal,
+            reviewsCount: data.reviewsCount || 120,
+            skills: data.skills || [serviceName],
+            service: serviceName,
+            price: `PKR ${data.baseRate || 1500}`,
+            serviceRadius: data.serviceRadius || 10,
+            icon: icon,
+            match: Math.min(99, matchPercent),
+            matchScore: Math.min(99, matchPercent),
+            location: data.location,
+            isOnline: data.isOnline,
+            experience: data.experience || 5,
+          });
+        });
+        setRecommended(list);
+      } catch (err) {
+        console.warn("Failed to fetch recommended providers:", err);
+      } finally {
+        setLoadingRecommended(false);
+      }
+    };
+
+    fetchRecommended();
+  }, [user]);
+
   const getGreeting = () => {
     const h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
+    if (h < 12) return t('home.goodMorning', 'Good morning');
+    if (h < 17) return t('home.goodAfternoon', 'Good afternoon');
+    return t('home.goodEvening', 'Good evening');
   };
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
       {/* ── Top Premium Header ── */}
-      <View style={styles.header}>
-        <View style={styles.headerLeftContainer}>
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
+        <View style={[styles.headerLeftContainer, isUrdu && { flexDirection: 'row-reverse' }]}>
           <TouchableOpacity style={styles.hamburgerBtn} onPress={openDrawer} activeOpacity={0.7}>
             <Text style={styles.hamburgerText}>☰</Text>
           </TouchableOpacity>
-          <View style={styles.headerLeft}>
+          <View style={[styles.headerLeft, isUrdu && { alignItems: 'flex-end' }]}>
             <Text style={styles.brand}>PocketFix</Text>
             <TouchableOpacity 
-              style={styles.locationPill} 
+              style={[styles.locationPill, isUrdu && { flexDirection: 'row-reverse' }]} 
               activeOpacity={0.8}
               onPress={() => navigation.navigate('BillingAddress')}
             >
@@ -77,7 +144,7 @@ export default function HomeScreen({ navigation }: any) {
             </TouchableOpacity>
           </View>
         </View>
-        <View style={styles.headerRight}>
+        <View style={[styles.headerRight, isUrdu && { flexDirection: 'row-reverse' }]}>
           <TouchableOpacity style={styles.notifBtn} activeOpacity={0.7} onPress={() => navigation.navigate('BookingsTab')}>
             <Text style={{ fontSize: 20 }}>🔔</Text>
             <View style={styles.notifDot} />
@@ -91,8 +158,8 @@ export default function HomeScreen({ navigation }: any) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         {/* ── Greeting ── */}
         <View style={styles.greetingContainer}>
-          <Text style={styles.greeting}>{getGreeting()}, {firstName}</Text>
-          <Text style={styles.subGreeting}>Let's orchestrate some repairs today.</Text>
+          <Text style={[styles.greeting, { textAlign: textAlignment }]}>{getGreeting()}, {firstName}</Text>
+          <Text style={[styles.subGreeting, { textAlign: textAlignment }]}>{t('home.howCanHelp')}</Text>
         </View>
 
         {/* ── AI Assistant Premium Glowing Card ── */}
@@ -102,37 +169,34 @@ export default function HomeScreen({ navigation }: any) {
           activeOpacity={0.9}
         >
           <View style={styles.heroBackground} />
-          <View style={styles.heroContent}>
+          <View style={[styles.heroContent, isUrdu && { flexDirection: 'row-reverse' }]}>
             <View style={styles.heroIconBox}>
               <Text style={{ fontSize: 32 }}>🤖</Text>
             </View>
-            <View style={styles.heroTextBox}>
-              <View style={styles.aiBadge}>
-                <Text style={styles.aiBadgeText}>AI CO-PILOT</Text>
+            <View style={[styles.heroTextBox, isUrdu && { alignItems: 'flex-end' }]}>
+              <View style={[styles.aiBadge, isUrdu && { alignSelf: 'flex-end' }]}>
+                <Text style={styles.aiBadgeText}>{t('home.aiCoPilot', 'AI CO-PILOT')}</Text>
               </View>
-              <Text style={styles.heroTitle}>What do you need fixed?</Text>
-              <Text style={styles.heroSub}>
-                Describe your issue in English, Urdu, or Roman Urdu
+              <Text style={[styles.heroTitle, isUrdu && { textAlign: 'right' }]}>{t('home.howCanHelp')}</Text>
+              <Text style={[styles.heroSub, isUrdu && { textAlign: 'right' }]}>
+                {t('chat.inputPlaceholder')}
               </Text>
             </View>
           </View>
-          <View style={styles.heroSearch}>
-            <Text style={styles.heroSearchText}>🔍  "AC cool nahi kar raha aur leak ho raha hai..."</Text>
+          <View style={[styles.heroSearch, isUrdu && { flexDirection: 'row-reverse' }]}>
+            <Text style={[styles.heroSearchText, isUrdu && { textAlign: 'right' }]} numberOfLines={1}>🔍  {t('home.searchPlaceholder')}</Text>
             <View style={styles.heroMic}>
               <Text style={{ fontSize: 13, color: '#FFF' }}>🎙️</Text>
             </View>
           </View>
         </TouchableOpacity>
 
-        {/* ── Premium Categories Horizontal Scroll (Urban Company/Airbnb style) ── */}
+        {/* ── Premium Categories Horizontal Scroll ── */}
         <View style={styles.sectionHeader}>
-          <View>
-            <Text style={styles.sectionTitle}>What service do you need?</Text>
-            <Text style={styles.sectionSubtitle}>Seamless AI intent recognition supported</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('home.popularServices')}</Text>
+            <Text style={[styles.sectionSubtitle, { textAlign: textAlignment }]}>{t('chat.encryptionNotice')}</Text>
           </View>
-          <TouchableOpacity activeOpacity={0.6}>
-            <Text style={styles.viewAll}>View All</Text>
-          </TouchableOpacity>
         </View>
 
         {/* 2-row horizontal catalog scroll, beautiful grid spacing */}
@@ -143,82 +207,128 @@ export default function HomeScreen({ navigation }: any) {
           contentContainerStyle={styles.catScrollContent}
         >
           <View style={styles.catGridColumn}>
-            {SERVICE_CATALOG.slice(0, Math.ceil(SERVICE_CATALOG.length / 2)).map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={[styles.catCard, { backgroundColor: cat.color + '33', borderColor: cat.color + '88' }]}
-                onPress={() => navigation.navigate('AIChat', { prefill: `I need ${cat.displayName.toLowerCase()} service` })}
-                activeOpacity={0.8}
-              >
-                <View style={styles.catIconWrap}>
-                  <Text style={styles.catIcon}>{cat.icon}</Text>
-                </View>
-                <Text style={styles.catLabel} numberOfLines={1}>{cat.displayName}</Text>
-              </TouchableOpacity>
-            ))}
+            {SERVICE_CATALOG.slice(0, Math.ceil(SERVICE_CATALOG.length / 2)).map((cat) => {
+              const translatedLabel = 
+                cat.id === 'ac_repair' ? t('home.serviceList.ac_repair') :
+                cat.id === 'plumbing' ? t('home.serviceList.plumbing') :
+                cat.id === 'electrical' ? t('home.serviceList.electrical_wiring') :
+                cat.id === 'cleaning' ? t('home.serviceList.home_cleaning') :
+                cat.displayName;
+              const prefillPrompt = cat.id === 'ac_repair' ? t('chat.quickPrompts.acNotCooling') :
+                cat.id === 'plumbing' ? t('chat.quickPrompts.tapLeaking') :
+                cat.id === 'electrical' ? t('chat.quickPrompts.shortCircuit') :
+                t('home.serviceList.' + (cat.id === 'cleaning' ? 'home_cleaning' : cat.id));
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[styles.catCard, { backgroundColor: cat.color + '33', borderColor: cat.color + '88' }, isUrdu && { flexDirection: 'row-reverse' }]}
+                  onPress={() => navigation.navigate('AIChat', { prefill: prefillPrompt })}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.catIconWrap}>
+                    <Text style={styles.catIcon}>{cat.icon}</Text>
+                  </View>
+                  <Text style={[styles.catLabel, isUrdu && { textAlign: 'right' }]} numberOfLines={1}>{translatedLabel}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
           <View style={styles.catGridColumn}>
-            {SERVICE_CATALOG.slice(Math.ceil(SERVICE_CATALOG.length / 2)).map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={[styles.catCard, { backgroundColor: cat.color + '33', borderColor: cat.color + '88' }]}
-                onPress={() => navigation.navigate('AIChat', { prefill: `I need ${cat.displayName.toLowerCase()} service` })}
-                activeOpacity={0.8}
-              >
-                <View style={styles.catIconWrap}>
-                  <Text style={styles.catIcon}>{cat.icon}</Text>
-                </View>
-                <Text style={styles.catLabel} numberOfLines={1}>{cat.displayName}</Text>
-              </TouchableOpacity>
-            ))}
+            {SERVICE_CATALOG.slice(Math.ceil(SERVICE_CATALOG.length / 2)).map((cat) => {
+              const translatedLabel = 
+                cat.id === 'ac_repair' ? t('home.serviceList.ac_repair') :
+                cat.id === 'plumbing' ? t('home.serviceList.plumbing') :
+                cat.id === 'electrical' ? t('home.serviceList.electrical_wiring') :
+                cat.id === 'cleaning' ? t('home.serviceList.home_cleaning') :
+                cat.displayName;
+              const prefillPrompt = cat.id === 'ac_repair' ? t('chat.quickPrompts.acNotCooling') :
+                cat.id === 'plumbing' ? t('chat.quickPrompts.tapLeaking') :
+                cat.id === 'electrical' ? t('chat.quickPrompts.shortCircuit') :
+                t('home.serviceList.' + (cat.id === 'cleaning' ? 'home_cleaning' : cat.id));
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[styles.catCard, { backgroundColor: cat.color + '33', borderColor: cat.color + '88' }, isUrdu && { flexDirection: 'row-reverse' }]}
+                  onPress={() => navigation.navigate('AIChat', { prefill: prefillPrompt })}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.catIconWrap}>
+                    <Text style={styles.catIcon}>{cat.icon}</Text>
+                  </View>
+                  <Text style={[styles.catLabel, isUrdu && { textAlign: 'right' }]} numberOfLines={1}>{translatedLabel}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </ScrollView>
 
         {/* ── Recommended Providers ── */}
         <View style={styles.sectionHeader}>
-          <View>
-            <Text style={styles.sectionTitle}>Top Match Providers</Text>
-            <Text style={styles.sectionSubtitle}>Highest dispatch priority ranks near you</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('home.recommendedSpecialists')}</Text>
+            <Text style={[styles.sectionSubtitle, { textAlign: textAlignment }]}>{t('tracking.findingSpecialist')}</Text>
           </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recScroll} contentContainerStyle={{ paddingBottom: Spacing.md }}>
-          {RECOMMENDED.map((p) => (
-            <TouchableOpacity
-              key={p.id}
-              style={styles.recCard}
-              activeOpacity={0.9}
-              onPress={() => navigation.navigate('ProviderProfile', { provider: p })}
-            >
-              <View style={styles.recCardHeader}>
-                <View style={styles.recIconWrap}>
-                  <Text style={{ fontSize: 20 }}>{p.icon}</Text>
-                </View>
-                <View style={styles.recBadge}>
-                  <Text style={styles.recBadgeText}>⚡ {p.match}% Match</Text>
-                </View>
-              </View>
-              <Text style={styles.recName}>{p.name}</Text>
-              <Text style={styles.recService}>{p.service}</Text>
-              <View style={styles.recDivider} />
-              <View style={styles.recFooter}>
-                <Text style={styles.recMetaText}>⭐ {p.rating}</Text>
-                <Text style={styles.recMetaDot}>·</Text>
-                <Text style={styles.recMetaText}>{p.dist}</Text>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {loadingRecommended ? (
+          <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.md }} />
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recScroll} contentContainerStyle={{ paddingBottom: Spacing.md }}>
+            {recommended.map((p) => {
+              const distanceKm = p.location?.lat && p.location?.lng
+                ? getHaversineDistance(
+                    customerCoords.latitude,
+                    customerCoords.longitude,
+                    p.location.lat,
+                    p.location.lng
+                  ).toFixed(1) + ' km'
+                : '1.2 km';
+
+              const translatedService = 
+                p.skills?.includes('ac_repair') || p.service === 'AC Repair' ? t('home.serviceList.ac_repair') :
+                p.skills?.includes('plumbing') || p.service === 'Plumber' ? t('home.serviceList.plumbing') :
+                p.skills?.includes('electrical') || p.service === 'Electrician' ? t('home.serviceList.electrical_wiring') :
+                p.skills?.includes('cleaning') || p.service === 'Cleaning' ? t('home.serviceList.home_cleaning') :
+                p.service;
+
+              return (
+                <TouchableOpacity
+                  key={p.id}
+                  style={styles.recCard}
+                  activeOpacity={0.9}
+                  onPress={() => navigation.navigate('ProviderProfile', { provider: p })}
+                >
+                  <View style={[styles.recCardHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+                    <View style={styles.recIconWrap}>
+                      <Text style={{ fontSize: 20 }}>{p.icon}</Text>
+                    </View>
+                    <View style={styles.recBadge}>
+                      <Text style={styles.recBadgeText}>⚡ {p.match}% {t('home.matchScore')}</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.recName, isUrdu && { textAlign: 'right' }]}>{p.name}</Text>
+                  <Text style={[styles.recService, isUrdu && { textAlign: 'right' }]}>{translatedService}</Text>
+                  <View style={styles.recDivider} />
+                  <View style={[styles.recFooter, isUrdu && { flexDirection: 'row-reverse' }]}>
+                    <Text style={styles.recMetaText}>⭐ {p.rating}</Text>
+                    <Text style={styles.recMetaDot}>·</Text>
+                    <Text style={styles.recMetaText}>{distanceKm}</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {/* ── Orchestrator Intelligence Tip ── */}
-        <View style={styles.aiTip}>
+        <View style={[styles.aiTip, isUrdu && { flexDirection: 'row-reverse' }]}>
           <View style={styles.aiTipIcon}>
             <Text style={{ fontSize: 24 }}>💡</Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.aiTipTitle}>Antigravity Orchestration</Text>
-            <Text style={styles.aiTipText}>
-              Our AI engine continuously models 12+ dispatch parameters—including response latency, geo-proximity, task complexity, and schedules—to guarantee 99.8% resolution rates.
+          <View style={{ flex: 1, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+            <Text style={[styles.aiTipTitle, { textAlign: textAlignment }]}>{t('chat.title')}</Text>
+            <Text style={[styles.aiTipText, { textAlign: textAlignment }]}>
+              {t('home.aiTipText')}
             </Text>
           </View>
         </View>

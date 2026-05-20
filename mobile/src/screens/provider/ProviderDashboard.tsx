@@ -3,14 +3,19 @@ import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Sty
 import { collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
-import ChatModal from '../../components/ChatModal';
+
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDrawer } from '../../context/DrawerContext';
+import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 
-export default function ProviderDashboard() {
+export default function ProviderDashboard({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const user = useAuthStore(state => state.user);
   const { openDrawer } = useDrawer();
   const insets = useSafeAreaInsets();
@@ -18,6 +23,7 @@ export default function ProviderDashboard() {
   const [allJobs, setAllJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
+  const [providerData, setProviderData] = useState<any>(null);
   const [chatVisible, setChatVisible] = useState(false);
   const [agentTrace, setAgentTrace] = useState<any>(null);
 
@@ -30,7 +36,9 @@ export default function ProviderDashboard() {
     // Listen to Provider Profile
     const unsubProvider = onSnapshot(doc(db, 'providers', user.uid), (docSnap) => {
       if (docSnap.exists()) {
-        setIsOffline(!docSnap.data().isOnline);
+        const data = docSnap.data();
+        setProviderData(data);
+        setIsOffline(!data.isOnline);
       }
     });
 
@@ -99,10 +107,10 @@ export default function ProviderDashboard() {
 
   const getActionText = () => {
     switch(activeBooking?.status) {
-      case 'dispatched': return 'Accept Job ✅';
-      case 'accepted': return 'Start Travelling 🚀';
-      case 'en_route': return 'Start Servicing 🛠️';
-      case 'in_progress': return 'Complete & Invoice 🏁';
+      case 'dispatched': return t('provider.acceptJob', 'Accept Job') + ' ✅';
+      case 'accepted': return t('provider.startTravelling', 'Start Travelling') + ' 🚀';
+      case 'en_route': return t('provider.startServicing', 'Start Servicing') + ' 🛠️';
+      case 'in_progress': return t('provider.completeInvoice', 'Complete & Invoice') + ' 🏁';
       default: return '';
     }
   };
@@ -141,129 +149,163 @@ export default function ProviderDashboard() {
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
-      {/* ── Top Premium Control Console ── */}
-      <View style={styles.consoleHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+      {/* ── Top Premium Header ── */}
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
+        <View style={[styles.headerLeftContainer, isUrdu && { flexDirection: 'row-reverse' }]}>
           <TouchableOpacity style={styles.hamburgerBtn} onPress={openDrawer} activeOpacity={0.7}>
             <Text style={styles.hamburgerText}>☰</Text>
           </TouchableOpacity>
-          <View>
-            <Text style={styles.consoleSubtitle}>OPERATIONS CONSOLE</Text>
-            <Text style={styles.consoleTitle} numberOfLines={1}>{user?.name?.split(' ')[0] || 'Partner Executive'}</Text>
+          <View style={[styles.headerLeft, { alignItems: isUrdu ? 'flex-end' : 'flex-start' }]}>
+            <Text style={styles.brand}>PocketFix</Text>
+            <TouchableOpacity 
+              style={[styles.locationPill, isUrdu && { flexDirection: 'row-reverse' }]} 
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate('ServiceRadius')}
+            >
+              <Text style={styles.locationDot}>📍</Text>
+              <Text style={styles.locationText} numberOfLines={1}>
+                {providerData?.city || providerData?.address?.split(',')[0] || t('common.karachi', 'Karachi')}
+              </Text>
+              <Text style={styles.locationArrow}>▼</Text>
+            </TouchableOpacity>
           </View>
         </View>
-        <TouchableOpacity 
-          style={[styles.statusToggle, isOffline ? styles.statusOffline : styles.statusOnline]}
-          onPress={toggleOffline}
-          activeOpacity={0.8}
-        >
-          <View style={[styles.statusToggleDot, isOffline ? { backgroundColor: '#EF4444' } : { backgroundColor: '#10B981' }]} />
-          <Text style={styles.statusToggleText}>
-            {isOffline ? 'OFFLINE' : 'ONLINE'}
-          </Text>
-        </TouchableOpacity>
+        <View style={[styles.headerRight, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <TouchableOpacity style={styles.notifBtn} activeOpacity={0.7} onPress={() => navigation.navigate('JobsTab')}>
+            <Text style={{ fontSize: 20 }}>🔔</Text>
+            <View style={styles.notifDot} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.avatarBtn} activeOpacity={0.8} onPress={openDrawer}>
+            <Text style={styles.avatarText}>
+              {(providerData?.name || user?.name || t('home.guest', 'Partner')).charAt(0).toUpperCase()}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={styles.bg} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        {/* ── Greeting & Status Row ── */}
+        <View style={[styles.greetingHeaderRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <View style={{ flex: 1, marginRight: Spacing.sm, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
+            <Text style={[styles.greetingTitle, { textAlign: textAlignment }]}>{t('provider.welcomeBack', 'Welcome back,')}</Text>
+            <Text style={[styles.greetingName, { textAlign: textAlignment }]} numberOfLines={1}>
+              {providerData?.name?.split(' ')[0] || user?.name?.split(' ')[0] || t('home.guest', 'Partner')}
+            </Text>
+          </View>
+          <TouchableOpacity 
+            style={[styles.statusToggle, isOffline ? styles.statusOffline : styles.statusOnline, isUrdu && { flexDirection: 'row-reverse' }]}
+            onPress={toggleOffline}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.statusToggleDot, isOffline ? { backgroundColor: '#EF4444' } : { backgroundColor: '#10B981' }]} />
+            <Text style={styles.statusToggleText}>
+              {isOffline ? t('provider.offlineStatus', 'OFFLINE') : t('provider.onlineStatus', 'ONLINE')}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
       {/* ── Operational Performance Metrics Card ── */}
       <View style={styles.statsCard}>
-        <View style={styles.statsHeader}>
-          <Text style={styles.statsCardTitle}>Live Daily Performance</Text>
-          <View style={styles.statsIndicator}>
+        <View style={[styles.statsHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <Text style={[styles.statsCardTitle, { textAlign: textAlignment }]}>{t('provider.liveDailyPerformance', 'Live Daily Performance')}</Text>
+          <View style={[styles.statsIndicator, isUrdu && { flexDirection: 'row-reverse' }]}>
             <View style={[styles.liveDot, !isOffline && styles.liveDotPulse]} />
-            <Text style={styles.liveIndicatorText}>{isOffline ? 'Console Idle' : 'Tracking GPS'}</Text>
+            <Text style={styles.liveIndicatorText}>{isOffline ? t('provider.consoleIdle', 'Console Idle') : t('provider.trackingGps', 'Tracking GPS')}</Text>
           </View>
         </View>
-        <View style={styles.statsRow}>
+        <View style={[styles.statsRow, isUrdu && { flexDirection: 'row-reverse' }]}>
           <View style={styles.statCell}>
-            <Text style={styles.statLabel}>Today's Earnings</Text>
-            <Text style={styles.statVal}>PKR {todayPayout.toLocaleString()}</Text>
+            <Text style={[styles.statLabel, { textAlign: textAlignment }]}>{t('provider.earningsToday', "Today's Earnings")}</Text>
+            <Text style={[styles.statVal, { textAlign: textAlignment }]}>{t('common.pkr', 'PKR')} {todayPayout.toLocaleString()}</Text>
           </View>
           <View style={styles.dividerV} />
           <View style={styles.statCell}>
-            <Text style={styles.statLabel}>Workload Stress</Text>
-            <Text style={[styles.statVal, { color: stressColor }]}>{stressLevel}</Text>
+            <Text style={[styles.statLabel, { textAlign: textAlignment }]}>{t('provider.workloadStress', 'Workload Stress')}</Text>
+            <Text style={[styles.statVal, { color: stressColor, textAlign: textAlignment }]}>
+              {stressLevel === 'CALM' ? t('provider.stressCalm', 'CALM') : stressLevel === 'OPTIMAL' ? t('provider.stressOptimal', 'OPTIMAL') : t('provider.stressHeavy', 'HEAVY')}
+            </Text>
           </View>
           <View style={styles.dividerV} />
           <View style={styles.statCell}>
-            <Text style={styles.statLabel}>Acceptance Score</Text>
-            <Text style={styles.statVal}>{acceptanceRate}%</Text>
+            <Text style={[styles.statLabel, { textAlign: textAlignment }]}>{t('provider.acceptanceScore', 'Acceptance Score')}</Text>
+            <Text style={[styles.statVal, { textAlign: textAlignment }]}>{acceptanceRate}%</Text>
           </View>
         </View>
       </View>
 
       {/* ── Orchestration Intelligence (Linear Developer Aesthetic) ── */}
       <View style={styles.aiTipCard}>
-        <View style={styles.aiTipHeader}>
+        <View style={[styles.aiTipHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
           <View style={styles.aiTipIconWrap}>
             <Text style={{ fontSize: 16 }}>🤖</Text>
           </View>
-          <Text style={styles.aiTipTitle}>Orchestration Intelligence</Text>
+          <Text style={[styles.aiTipTitle, { textAlign: textAlignment }]}>{t('provider.orchestrationIntelligence', 'Orchestration Intelligence')}</Text>
         </View>
-        <Text style={styles.aiTipText}>
-          {agentTrace ? `Orchestration Step: ${agentTrace.reasoning}` : "Dispatch system scanning live requests. Keeping acceptance high unlocks priority matching rewards."}
+        <Text style={[styles.aiTipText, { textAlign: textAlignment }]}>
+          {agentTrace ? t('provider.orchestrationStep', 'Orchestration Step') + `: ${agentTrace.reasoning}` : t('provider.dispatchScanningDetails', 'Dispatch system scanning live requests. Keeping acceptance high unlocks priority matching rewards.')}
         </Text>
         {activeBooking && (
           <View style={styles.aiTelemetryMeta}>
-            <Text style={styles.aiTelemetryText}>✓ Dynamic dispatch lock active</Text>
-            <Text style={styles.aiTelemetryText}>✓ GEO proximity routing latency: 12ms</Text>
+            <Text style={[styles.aiTelemetryText, { textAlign: textAlignment }]}>{t('provider.dynamicDispatchActive', '✓ Dynamic dispatch lock active')}</Text>
+            <Text style={[styles.aiTelemetryText, { textAlign: textAlignment }]}>{t('provider.geoRoutingLatency', '✓ GEO proximity routing latency: 12ms')}</Text>
           </View>
         )}
       </View>
 
       {/* ── Job Invitations Panel ── */}
-      <Text style={styles.sectionTitle}>Operational Match Request</Text>
+      <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('provider.operationalMatchRequest', 'Operational Match Request')}</Text>
 
       {loading ? (
         <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.xl }} />
       ) : activeBooking ? (
         <View style={styles.activeJobContainer}>
           {/* Booking Category & Location info */}
-          <View style={styles.jobHeader}>
-            <View style={{ flex: 1 }}>
+          <View style={[styles.jobHeader, isUrdu && { flexDirection: 'row-reverse' }]}>
+            <View style={{ flex: 1, alignItems: isUrdu ? 'flex-end' : 'flex-start' }}>
               <View style={styles.categoryBadge}>
                 <Text style={styles.categoryBadgeText}>
-                  {(activeBooking.serviceType || 'Service').replace('_', ' ').toUpperCase()}
+                  {String(t('home.serviceList.' + activeBooking.serviceType, (activeBooking.serviceType || t('common.service', 'Service')).replace('_', ' ').toUpperCase()))}
                 </Text>
               </View>
-              <Text style={styles.jobDistanceText}>📍 {activeBooking.location?.address || 'DHA Phase 5, Karachi'}</Text>
+              <Text style={[styles.jobDistanceText, { textAlign: textAlignment }]}>📍 {activeBooking.location?.address || t('common.fallbackAddress', 'DHA Phase 5, Karachi')}</Text>
             </View>
-            <View style={styles.priceContainer}>
-              <Text style={styles.priceText}>PKR {activeBooking.baseRate || activeBooking.price || 1500}</Text>
-              <Text style={styles.priceSubText}>Guaranteed Payout</Text>
+            <View style={{ alignItems: isUrdu ? 'flex-start' : 'flex-end' }}>
+              <Text style={styles.priceText}>{t('common.pkr', 'PKR')} {activeBooking.baseRate || activeBooking.price || 1500}</Text>
+              <Text style={styles.priceSubText}>{t('provider.guaranteedPayout', 'Guaranteed Payout')}</Text>
             </View>
           </View>
 
           {/* Real-time Match Countdown Ring Overlay */}
           {activeBooking.status === 'dispatched' && (
             <View style={styles.countdownContainer}>
-              <View style={styles.timerRing}>
+              <View style={[styles.timerRing, isUrdu && { flexDirection: 'row-reverse' }]}>
                 <Text style={styles.timerIcon}>⏳</Text>
                 <Text style={styles.timerVal}>{formatTime(countdown)}</Text>
               </View>
-              <Text style={styles.timerSubText}>Match Offer expires soon. Respond now.</Text>
+              <Text style={[styles.timerSubText, { textAlign: 'center' }]}>{t('provider.matchOfferExpiresSoon', 'Match Offer expires soon. Respond now.')}</Text>
             </View>
           )}
 
           {/* AI Match Parameters */}
           <View style={styles.aiMatchInsights}>
-            <Text style={styles.aiHeader}>💡 AI Dispatch Parameters:</Text>
-            <Text style={styles.aiBody}>
-              {agentTrace ? agentTrace.output?.selectionReason || agentTrace.reasoning : `Urgency Index: ${activeBooking.urgency ? 'EMERGENCY DISPATCH' : 'STANDARD'}. Route optimized to reduce travel burden.`}
+            <Text style={[styles.aiHeader, { textAlign: textAlignment }]}>{t('provider.aiDispatchParameters', '💡 AI Dispatch Parameters:')}</Text>
+            <Text style={[styles.aiBody, { textAlign: textAlignment }]}>
+              {agentTrace ? (agentTrace.output?.selectionReason || agentTrace.reasoning) : (
+                activeBooking.urgency ? t('provider.urgencyIndexEmergency', 'Urgency Index: EMERGENCY DISPATCH. Route optimized to reduce travel burden.') : t('provider.urgencyIndexStandard', 'Urgency Index: STANDARD. Route optimized to reduce travel burden.')
+              )}
             </Text>
           </View>
 
           {/* Actions */}
-          <View style={styles.actionGrid}>
+          <View style={[styles.actionGrid, isUrdu && { flexDirection: 'row-reverse' }]}>
             {activeBooking.status === 'dispatched' ? (
-              <View style={styles.dispatchButtonGroup}>
+              <View style={[styles.dispatchButtonGroup, isUrdu && { flexDirection: 'row-reverse' }]}>
                 <TouchableOpacity 
                   style={[styles.btn, styles.btnDecline]} 
                   onPress={() => updateStatus('declined')}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.btnDeclineText}>Decline Offer</Text>
+                  <Text style={styles.btnDeclineText}>{t('provider.declineOffer', 'Decline Offer')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity 
@@ -271,7 +313,7 @@ export default function ProviderDashboard() {
                   onPress={handleAction}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.btnAcceptText}>Accept Job</Text>
+                  <Text style={styles.btnAcceptText}>{t('provider.acceptJob', 'Accept Job')}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -285,7 +327,7 @@ export default function ProviderDashboard() {
                   onPress={() => updateStatus('provider_cancelled')}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.btnCancelText}>Cancel Booking</Text>
+                  <Text style={styles.btnCancelText}>{t('provider.cancelBooking', 'Cancel Booking')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -293,55 +335,60 @@ export default function ProviderDashboard() {
 
           {/* Real-time Chat Launcher */}
           {activeBooking.status !== 'dispatched' && (
-            <TouchableOpacity 
-              style={styles.chatButtonLauncher}
-              onPress={() => setChatVisible(true)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.chatButtonText}>💬 Real-time Chat with Client</Text>
-            </TouchableOpacity>
+            <View style={{ gap: Spacing.sm, marginTop: Spacing.md }}>
+              <TouchableOpacity 
+                style={styles.chatButtonLauncher}
+                onPress={() => navigation.navigate('ChatScreen', {
+                  bookingId: activeBooking.id,
+                  otherUserId: activeBooking.customerId,
+                  otherUserRole: 'customer'
+                })}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.chatButtonText}>{t('provider.chatWithClient', '💬 Real-time Chat with Client')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={[styles.chatButtonLauncher, { backgroundColor: Colors.surface, borderWidth: 1.5, borderColor: Colors.border }]}
+                onPress={() => navigation.navigate('BookingDetails', {
+                  bookingId: activeBooking.id
+                })}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.chatButtonText, { color: Colors.text }]}>{t('provider.viewJobDetailsSummary', '📋 View Job Details Summary')}</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
       ) : (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>🛰️</Text>
-          <Text style={styles.emptyTitle}>Scanning Dispatch Radar...</Text>
-          <Text style={styles.emptySub}>
-            {isOffline ? 'You are currently offline. Tap Offline in the top-right to start receiving match offers near you.' : 'AI dispatcher is scanning live customer requests. Active jobs will display here automatically.'}
+          <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>{t('provider.scanningDispatchRadar', 'Scanning Dispatch Radar...')}</Text>
+          <Text style={[styles.emptySub, { textAlign: 'center' }]}>
+            {isOffline ? t('provider.scanningIdleDesc', 'You are currently offline. Tap Offline in the top-right to start receiving match offers near you.') : t('provider.scanningActiveDesc', 'AI dispatcher is scanning live customer requests. Active jobs will display here automatically.')}
           </Text>
         </View>
       )}
 
       {/* ── Operational Short-cuts ── */}
-      <Text style={styles.sectionTitle}>Operational Shortcuts</Text>
-      <View style={styles.shortcutsGrid}>
+      <Text style={[styles.sectionTitle, { textAlign: textAlignment }]}>{t('provider.operationalShortcuts', 'Operational Shortcuts')}</Text>
+      <View style={[styles.shortcutsGrid, isUrdu && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity style={styles.shortcutCard} activeOpacity={0.8}>
           <View style={styles.shortcutIconBg}>
             <Text style={styles.shortcutIcon}>📅</Text>
           </View>
-          <Text style={styles.shortcutTitle}>Duty Schedule</Text>
-          <Text style={styles.shortcutDesc}>Optimized calendars</Text>
+          <Text style={[styles.shortcutTitle, { textAlign: textAlignment }]}>{t('provider.dutySchedule', 'Duty Schedule')}</Text>
+          <Text style={[styles.shortcutDesc, { textAlign: textAlignment }]}>{t('provider.optimizedCalendars', 'Optimized calendars')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.shortcutCard} activeOpacity={0.8}>
           <View style={styles.shortcutIconBg}>
             <Text style={styles.shortcutIcon}>🔒</Text>
           </View>
-          <Text style={styles.shortcutTitle}>Dispute Center</Text>
-          <Text style={styles.shortcutDesc}>Live dispute monitor</Text>
+          <Text style={[styles.shortcutTitle, { textAlign: textAlignment }]}>{t('provider.disputeCenter', 'Dispute Center')}</Text>
+          <Text style={[styles.shortcutDesc, { textAlign: textAlignment }]}>{t('provider.liveDisputeMonitor', 'Live dispute monitor')}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* CHAT MODAL */}
-      {activeBooking && (
-        <ChatModal
-          visible={chatVisible}
-          onClose={() => setChatVisible(false)}
-          bookingId={activeBooking.id}
-          senderId={user?.uid || 'anon'}
-          senderName={user?.name || 'Provider'}
-          recipientName="Customer"
-        />
-      )}
     </ScrollView>
   </View>
 );
@@ -351,16 +398,56 @@ const styles = StyleSheet.create({
   bg: { flex: 1, backgroundColor: Colors.bg },
   container: { padding: Spacing.xl, paddingBottom: 100 },
   
-  consoleHeader: {
+  header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md,
     borderBottomWidth: 1, borderBottomColor: Colors.borderLight,
     backgroundColor: Colors.surface,
   },
+  headerLeftContainer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   hamburgerBtn: { padding: Spacing.xs },
   hamburgerText: { fontSize: 24, fontWeight: '700', color: Colors.text },
-  consoleSubtitle: { fontSize: 10, color: Colors.textMuted, fontWeight: '800', letterSpacing: 1 },
-  consoleTitle: { fontSize: 24, fontWeight: '900', color: Colors.text, letterSpacing: -0.5, maxWidth: width * 0.55 },
+  headerLeft: { gap: 2 },
+  brand: { fontSize: 20, fontWeight: '900', color: Colors.primary, letterSpacing: -0.5 },
+  locationPill: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: Colors.borderLight, paddingHorizontal: Spacing.sm, paddingVertical: 4,
+    borderRadius: Radius.full, alignSelf: 'flex-start',
+  },
+  locationDot: { fontSize: 10, marginRight: 3 },
+  locationText: { fontSize: 11, color: Colors.textSecondary, fontWeight: '700' },
+  locationArrow: { fontSize: 8, color: Colors.textMuted, marginLeft: 4 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  notifBtn: {
+    position: 'relative', width: 38, height: 38, borderRadius: 19,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.borderLight,
+  },
+  notifDot: {
+    position: 'absolute', top: 8, right: 8, width: 8, height: 8,
+    borderRadius: 4, backgroundColor: Colors.error, borderWidth: 1.5, borderColor: Colors.surface,
+  },
+  avatarBtn: {
+    width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.primaryMuted,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarText: { fontSize: 14, fontWeight: '900', color: Colors.primaryDark },
+  greetingHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.lg,
+  },
+  greetingTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  greetingName: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: Colors.text,
+    letterSpacing: -0.5,
+  },
   statusToggle: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.full,

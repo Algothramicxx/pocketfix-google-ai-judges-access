@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../theme/tokens';
+import { useTranslation } from 'react-i18next';
 
 interface ProviderCardProps {
   name: string;
@@ -20,11 +21,12 @@ export default function ProviderCard({
   name, rating, distance, matchPercent, price, reason,
   specialization, availability, isTopPick = false, onBook, onViewProfile,
 }: ProviderCardProps) {
+  const { t } = useTranslation();
   return (
     <View style={[styles.card, isTopPick && styles.topCard]}>
       {isTopPick && (
         <View style={styles.topBadge}>
-          <Text style={styles.topBadgeText}>⭐ Top Recommendation</Text>
+          <Text style={styles.topBadgeText}>⭐ {t('home.topChoice')}</Text>
         </View>
       )}
       <View style={styles.row}>
@@ -36,11 +38,11 @@ export default function ProviderCard({
             <Text style={styles.name}>{name}</Text>
             {matchPercent != null && (
               <View style={styles.matchBadge}>
-                <Text style={styles.matchText}>⚡{matchPercent}% Match</Text>
+                <Text style={styles.matchText}>⚡ {matchPercent}% {t('home.matchScore')}</Text>
               </View>
             )}
           </View>
-          <Text style={styles.meta}>📍 {distance} away  •  ⭐ {rating.toFixed(1)}</Text>
+          <Text style={styles.meta}>📍 {distance}  •  ⭐ {rating.toFixed(1)}</Text>
           {specialization ? <Text style={styles.spec}>{specialization}</Text> : null}
           {availability ? <Text style={styles.avail}>🕐 {availability}</Text> : null}
         </View>
@@ -55,7 +57,7 @@ export default function ProviderCard({
 
       {price ? (
         <View style={styles.priceRow}>
-          <Text style={styles.priceLabel}>Estimate</Text>
+          <Text style={styles.priceLabel}>{t('booking.priceBreakdown')}</Text>
           <Text style={styles.priceValue}>{price}</Text>
         </View>
       ) : null}
@@ -63,12 +65,12 @@ export default function ProviderCard({
       <View style={styles.actions}>
         {onBook && (
           <TouchableOpacity style={styles.bookBtn} onPress={onBook} activeOpacity={0.8}>
-            <Text style={styles.bookText}>Book Now</Text>
+            <Text style={styles.bookText}>{t('home.bookNow')}</Text>
           </TouchableOpacity>
         )}
         {onViewProfile && (
           <TouchableOpacity style={styles.profileBtn} onPress={onViewProfile} activeOpacity={0.8}>
-            <Text style={styles.profileText}>View Profile</Text>
+            <Text style={styles.profileText}>{t('home.viewProfile')}</Text>
           </TouchableOpacity>
         )}
       </View>

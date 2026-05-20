@@ -15,6 +15,7 @@ import DisputeScreen from '../screens/customer/DisputeScreen';
 import BillingAddressScreen from '../screens/customer/BillingAddressScreen';
 import ProfileScreen from '../screens/customer/ProfileScreen';
 import AgentTraceScreen from '../screens/demo/AgentTraceScreen';
+import MessagesScreen from '../screens/customer/MessagesScreen';
 
 // Secondary/Drawer Screens
 import PrivacyPolicyScreen from '../screens/secondary/PrivacyPolicyScreen';
@@ -23,6 +24,8 @@ import HelpSupportScreen from '../screens/secondary/HelpSupportScreen';
 import SettingsScreen from '../screens/secondary/SettingsScreen';
 import LanguageScreen from '../screens/secondary/LanguageScreen';
 import ThemeScreen from '../screens/secondary/ThemeScreen';
+import ChatScreen from '../screens/secondary/ChatScreen';
+import BookingDetailsScreen from '../screens/secondary/BookingDetailsScreen';
 
 // ─── Explore Stack ──────────────────────────────────────────────────────
 const ExploreStack = createNativeStackNavigator();
@@ -53,29 +56,26 @@ function BookingsStackScreen() {
   );
 }
 
-// ─── Profile Stack ──────────────────────────────────────────────────────
-const ProfileStack = createNativeStackNavigator();
-function ProfileStackScreen() {
-  return (
-    <ProfileStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-      <ProfileStack.Screen name="ProfileMain" component={ProfileScreen} />
-      <ProfileStack.Screen name="BillingAddress" component={BillingAddressScreen} />
-      <ProfileStack.Screen name="Dispute" component={DisputeScreen} />
-    </ProfileStack.Navigator>
-  );
-}
-
 // ─── Messages Stack ─────────────────────────────────────────────────────
 const MessagesStack = createNativeStackNavigator();
 function MessagesStackScreen() {
   return (
     <MessagesStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-      <MessagesStack.Screen name="AIChat" component={AIChatScreen} />
-      <MessagesStack.Screen name="IntentConfirmation" component={IntentConfirmationScreen} />
-      <MessagesStack.Screen name="Matching" component={MatchingScreen} />
-      <MessagesStack.Screen name="ProviderProfile" component={ProviderProfileScreen} />
-      <MessagesStack.Screen name="Tracking" component={TrackingScreen} />
+      <MessagesStack.Screen name="MessagesMain" component={MessagesScreen} />
     </MessagesStack.Navigator>
+  );
+}
+
+// ─── AI Chat Stack ──────────────────────────────────────────────────────
+const AIChatStack = createNativeStackNavigator();
+function AIChatStackScreen() {
+  return (
+    <AIChatStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+      <AIChatStack.Screen name="AIChatMain" component={AIChatScreen} />
+      <AIChatStack.Screen name="IntentConfirmation" component={IntentConfirmationScreen} />
+      <AIChatStack.Screen name="Matching" component={MatchingScreen} />
+      <AIChatStack.Screen name="Tracking" component={TrackingScreen} />
+    </AIChatStack.Navigator>
   );
 }
 
@@ -90,10 +90,10 @@ function CustomerTabNavigator() {
       }}
     >
       <Tab.Screen name="ExploreTab" component={ExploreStackScreen} />
+      <Tab.Screen name="AIChatTab" component={AIChatStackScreen} />
       <Tab.Screen name="BookingsTab" component={BookingsStackScreen} />
       <Tab.Screen name="MessagesTab" component={MessagesStackScreen} />
       <Tab.Screen name="TracesTab" component={AgentTraceScreen} />
-      <Tab.Screen name="ProfileTab" component={ProfileStackScreen} />
     </Tab.Navigator>
   );
 }
@@ -114,6 +114,9 @@ export default function CustomerNavigator() {
       {/* Globally navigable copies so the drawer can route to them directly */}
       <CustomerAppStack.Screen name="BillingAddress" component={BillingAddressScreen} />
       <CustomerAppStack.Screen name="Dispute" component={DisputeScreen} />
+      <CustomerAppStack.Screen name="Profile" component={ProfileScreen} />
+      <CustomerAppStack.Screen name="ChatScreen" component={ChatScreen} />
+      <CustomerAppStack.Screen name="BookingDetails" component={BookingDetailsScreen} />
     </CustomerAppStack.Navigator>
   );
 }

@@ -5,6 +5,7 @@ import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
+import { useTranslation } from 'react-i18next';
 
 const ALL_SKILLS = [
   'Plumber', 'Electrician', 'AC Repair', 'Appliance Repair', 
@@ -14,6 +15,8 @@ const ALL_SKILLS = [
 export default function ServicesPricingScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const user = useAuthStore(state => state.user);
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
 
   const [skills, setSkills] = useState<string[]>([]);
   const [baseRate, setBaseRate] = useState('1500');
@@ -55,10 +58,16 @@ export default function ServicesPricingScreen({ navigation }: any) {
         skills,
         baseRate: parseInt(baseRate) || 1500
       });
-      Alert.alert("Success", "Your services and pricing are updated dynamically.");
+      Alert.alert(
+        t('common.success') || "Success",
+        t('provider.profile.saveSuccessMsg') || "Your services and pricing are updated dynamically."
+      );
       navigation.goBack();
     } catch (e: any) {
-      Alert.alert("Error", "Failed to save details: " + e.message);
+      Alert.alert(
+        t('common.error') || "Error",
+        (t('provider.profile.saveErrorMsg') || "Failed to save details: ") + e.message
+      );
     } finally {
       setSaving(false);
     }
@@ -74,47 +83,47 @@ export default function ServicesPricingScreen({ navigation }: any) {
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backArrow}>←</Text>
+          <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Services & Pricing</Text>
+        <Text style={styles.headerTitle}>{t('servicesPricing.headerTitle')}</Text>
         <View style={{ width: 28 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Pricing input */}
-        <Text style={styles.sectionTitle}>Set Consultation Rate</Text>
+        <Text style={[styles.sectionTitle, isUrdu && { textAlign: 'right' }]}>{t('servicesPricing.setRate')}</Text>
         <View style={styles.rateCard}>
-          <Text style={styles.rateLabel}>Base Visit Fee (PKR)</Text>
-          <View style={styles.inputRow}>
-            <Text style={styles.pkrPrefix}>PKR</Text>
+          <Text style={[styles.rateLabel, isUrdu && { textAlign: 'right' }]}>{t('servicesPricing.baseFee')}</Text>
+          <View style={[styles.inputRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+            <Text style={[styles.pkrPrefix, isUrdu && { marginRight: 0, marginLeft: 8 }]}>{t('common.pkr') || "PKR"}</Text>
             <TextInput 
-              style={styles.rateInput}
+              style={[styles.rateInput, isUrdu && { textAlign: 'right' }]}
               keyboardType="number-pad"
               value={baseRate}
               onChangeText={setBaseRate}
             />
           </View>
-          <Text style={styles.rateSub}>This base rate is factored by the AI Matching engine into recommended scores.</Text>
+          <Text style={[styles.rateSub, isUrdu && { textAlign: 'right' }]}>{t('servicesPricing.rateSub')}</Text>
         </View>
 
         {/* Skill checkbox triggers */}
-        <Text style={styles.sectionTitle}>Active Service Categories</Text>
-        <Text style={styles.sectionSub}>Select the skills you want to receive active dispatch requests for:</Text>
+        <Text style={[styles.sectionTitle, isUrdu && { textAlign: 'right' }]}>{t('servicesPricing.activeCategories')}</Text>
+        <Text style={[styles.sectionSub, isUrdu && { textAlign: 'right' }]}>{t('servicesPricing.activeCategoriesSub')}</Text>
         
-        <View style={styles.skillsGrid}>
+        <View style={[styles.skillsGrid, isUrdu && { flexDirection: 'row-reverse' }]}>
           {ALL_SKILLS.map((skill) => {
             const isActive = skills.includes(skill);
             return (
               <TouchableOpacity
                 key={skill}
-                style={[styles.skillChip, isActive && styles.skillChipActive]}
+                style={[styles.skillChip, isActive && styles.skillChipActive, isUrdu && { flexDirection: 'row-reverse' }]}
                 onPress={() => toggleSkill(skill)}
                 activeOpacity={0.8}
               >
                 <Text style={[styles.skillText, isActive && styles.skillTextActive]}>
-                  {skill} {isActive ? '✓' : '+'}
+                  {t('servicesPricing.skills.' + skill)} {isActive ? '✓' : '+'}
                 </Text>
               </TouchableOpacity>
             );
@@ -125,7 +134,7 @@ export default function ServicesPricingScreen({ navigation }: any) {
           {saving ? (
             <ActivityIndicator size="small" color="#FFF" />
           ) : (
-            <Text style={styles.saveText}>Save Changes</Text>
+            <Text style={styles.saveText}>{t('servicesPricing.saveChanges')}</Text>
           )}
         </TouchableOpacity>
       </ScrollView>

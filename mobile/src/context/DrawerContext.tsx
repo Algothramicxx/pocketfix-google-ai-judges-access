@@ -17,6 +17,7 @@ import { useAuthStore } from '../store/authStore';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { navigationRef } from '../navigation/navigationRef';
+import { useTranslation } from 'react-i18next';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.78;
@@ -38,6 +39,8 @@ export function useDrawer() {
 export default function DrawerProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const { user, role, logout } = useAuthStore();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
 
   const [profileData, setProfileData] = useState<any>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
@@ -97,10 +100,14 @@ export default function DrawerProvider({ children }: { children: React.ReactNode
   const handleLogout = () => {
     closeDrawer();
     setTimeout(() => {
-      Alert.alert("Logout", "Are you sure you want to end your current PocketFix session?", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Logout", style: "destructive", onPress: () => logout() }
-      ]);
+      Alert.alert(
+        t('drawer.logoutTitle') || "Logout",
+        t('drawer.logoutConfirm') || "Are you sure you want to end your current PocketFix session?",
+        [
+          { text: t('common.cancel') || "Cancel", style: "cancel" },
+          { text: t('drawer.logoutTitle') || "Logout", style: "destructive", onPress: () => logout() }
+        ]
+      );
     }, 280);
   };
 
@@ -131,33 +138,33 @@ export default function DrawerProvider({ children }: { children: React.ReactNode
 
             {/* Slide-out Drawer Panel */}
             <Animated.View style={[styles.drawerPanel, { transform: [{ translateX }], width: DRAWER_WIDTH }]}>
-              <View style={[styles.drawerHeader, { paddingTop: insets.top + Spacing.lg }]}>
+              <View style={[styles.drawerHeader, { paddingTop: insets.top + Spacing.lg }, isUrdu && { flexDirection: 'row-reverse' }]}>
                 {loadingProfile ? (
                   <ActivityIndicator size="small" color={Colors.primary} />
                 ) : (
-                  <View style={styles.userInfoRow}>
+                  <View style={[styles.userInfoRow, isUrdu && { flexDirection: 'row-reverse' }]}>
                     <View style={styles.avatarWrap}>
                       <Text style={{ fontSize: 24 }}>
                         {role === 'customer' ? '👤' : '🛠️'}
                       </Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
-                        <Text style={styles.userName} numberOfLines={1}>
-                          {profileData?.name || user?.name || 'Guest User'}
+                      <View style={{ flexDirection: isUrdu ? 'row-reverse' : 'row', alignItems: 'center', gap: Spacing.xs }}>
+                        <Text style={[styles.userName, isUrdu && { textAlign: 'right' }]} numberOfLines={1}>
+                          {profileData?.name || user?.name || t('drawer.guestUser')}
                         </Text>
                         {role === 'provider' && (
                           <View style={styles.badgeVerified}>
-                            <Text style={styles.badgeText}>✓ Verified</Text>
+                            <Text style={styles.badgeText}>{t('drawer.verifiedTag')}</Text>
                           </View>
                         )}
                       </View>
-                      <Text style={styles.userEmail} numberOfLines={1}>
+                      <Text style={[styles.userEmail, isUrdu && { textAlign: 'right' }]} numberOfLines={1}>
                         {profileData?.email || user?.email || 'no-email@pocketfix.com'}
                       </Text>
-                      <View style={styles.roleTag}>
+                      <View style={[styles.roleTag, isUrdu && { alignSelf: 'flex-end' }]}>
                         <Text style={styles.roleTagText}>
-                          {role === 'customer' ? '✦ Service Client' : '⚡ Professional Specialist'}
+                          {role === 'customer' ? t('drawer.serviceClient') : t('drawer.specialist')}
                         </Text>
                       </View>
                     </View>
@@ -177,126 +184,126 @@ export default function DrawerProvider({ children }: { children: React.ReactNode
                 {role === 'customer' ? (
                   <>
                     {/* CUSTOMER GROUP 1: ACCOUNT */}
-                    <Text style={styles.sectionHeader}>Account</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('ProfileTab')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.account')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Profile')}>
                       <Text style={styles.menuIcon}>👤</Text>
-                      <Text style={styles.menuLabel}>My Profile</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.myProfile')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('BillingAddress')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('BillingAddress')}>
                       <Text style={styles.menuIcon}>📍</Text>
-                      <Text style={styles.menuLabel}>Saved Addresses</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.savedAddresses')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('BillingAddress')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('BillingAddress')}>
                       <Text style={styles.menuIcon}>💳</Text>
-                      <Text style={styles.menuLabel}>Billing & Payments</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.billingPayments')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('BookingsTab')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('BookingsTab')}>
                       <Text style={styles.menuIcon}>📅</Text>
-                      <Text style={styles.menuLabel}>Booking History</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.bookingHistory')}</Text>
                     </TouchableOpacity>
 
                     {/* CUSTOMER GROUP 2: SUPPORT */}
-                    <Text style={styles.sectionHeader}>Support</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Dispute')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.support')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Dispute')}>
                       <Text style={styles.menuIcon}>⚖️</Text>
-                      <Text style={styles.menuLabel}>Dispute Center</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.disputeCenter')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('HelpSupport')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('HelpSupport')}>
                       <Text style={styles.menuIcon}>🙋</Text>
-                      <Text style={styles.menuLabel}>Help & Support</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.helpSupport')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('PrivacyPolicy')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('PrivacyPolicy')}>
                       <Text style={styles.menuIcon}>🛡️</Text>
-                      <Text style={styles.menuLabel}>Privacy Policy</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.privacyPolicy')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('TermsConditions')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('TermsConditions')}>
                       <Text style={styles.menuIcon}>📜</Text>
-                      <Text style={styles.menuLabel}>Terms & Conditions</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.termsConditions')}</Text>
                     </TouchableOpacity>
 
                     {/* CUSTOMER GROUP 3: APP SETTINGS */}
-                    <Text style={styles.sectionHeader}>App</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Settings')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.app')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Settings')}>
                       <Text style={styles.menuIcon}>⚙️</Text>
-                      <Text style={styles.menuLabel}>Settings</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.settings')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Language')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Language')}>
                       <Text style={styles.menuIcon}>🌐</Text>
-                      <Text style={styles.menuLabel}>Language</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.language')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Theme')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Theme')}>
                       <Text style={styles.menuIcon}>🎨</Text>
-                      <Text style={styles.menuLabel}>Theme</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.theme')}</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
                   <>
                     {/* PROVIDER GROUP 1: BUSINESS */}
-                    <Text style={styles.sectionHeader}>Business</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('ProfileTab')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.business')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Profile')}>
                       <Text style={styles.menuIcon}>👤</Text>
-                      <Text style={styles.menuLabel}>Provider Profile</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.providerProfile')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('ServicesPricing')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('ServicesPricing')}>
                       <Text style={styles.menuIcon}>🏷️</Text>
-                      <Text style={styles.menuLabel}>Services & Pricing</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.servicesPricing')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('ServiceRadius')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('ServiceRadius')}>
                       <Text style={styles.menuIcon}>📍</Text>
-                      <Text style={styles.menuLabel}>Service Radius</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.serviceRadius')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Documents')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Documents')}>
                       <Text style={styles.menuIcon}>🛡️</Text>
-                      <Text style={styles.menuLabel}>Documents & Status</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.documentsStatus')}</Text>
                     </TouchableOpacity>
 
                     {/* PROVIDER GROUP 2: WORK */}
-                    <Text style={styles.sectionHeader}>Work & Analytics</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('JobsTab')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.workAnalytics')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('JobsTab')}>
                       <Text style={styles.menuIcon}>📅</Text>
-                      <Text style={styles.menuLabel}>Job History</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.jobHistory')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('EarningsTab')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('EarningsTab')}>
                       <Text style={styles.menuIcon}>💰</Text>
-                      <Text style={styles.menuLabel}>Earnings Report</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.earningsReport')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Reviews')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Reviews')}>
                       <Text style={styles.menuIcon}>⭐</Text>
-                      <Text style={styles.menuLabel}>Customer Reviews</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.customerReviews')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('NotificationsTab')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Notifications')}>
                       <Text style={styles.menuIcon}>⚖️</Text>
-                      <Text style={styles.menuLabel}>Alerts & Disputes</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.alertsDisputes')}</Text>
                     </TouchableOpacity>
 
                     {/* PROVIDER GROUP 3: SUPPORT */}
-                    <Text style={styles.sectionHeader}>Support</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('HelpSupport')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.support')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('HelpSupport')}>
                       <Text style={styles.menuIcon}>🙋</Text>
-                      <Text style={styles.menuLabel}>Help & Support</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.helpSupport')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('PrivacyPolicy')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('PrivacyPolicy')}>
                       <Text style={styles.menuIcon}>🛡️</Text>
-                      <Text style={styles.menuLabel}>Privacy Policy</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.privacyPolicy')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('TermsConditions')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('TermsConditions')}>
                       <Text style={styles.menuIcon}>📜</Text>
-                      <Text style={styles.menuLabel}>Terms & Conditions</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.termsConditions')}</Text>
                     </TouchableOpacity>
 
                     {/* PROVIDER GROUP 4: APP */}
-                    <Text style={styles.sectionHeader}>App</Text>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Settings')}>
+                    <Text style={[styles.sectionHeader, isUrdu && { textAlign: 'right' }]}>{t('drawer.groups.app')}</Text>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Settings')}>
                       <Text style={styles.menuIcon}>⚙️</Text>
-                      <Text style={styles.menuLabel}>Settings</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.settings')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Language')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Language')}>
                       <Text style={styles.menuIcon}>🌐</Text>
-                      <Text style={styles.menuLabel}>Language</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.language')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem} onPress={() => handleNavigate('Theme')}>
+                    <TouchableOpacity style={[styles.menuItem, isUrdu && { flexDirection: 'row-reverse' }]} onPress={() => handleNavigate('Theme')}>
                       <Text style={styles.menuIcon}>🎨</Text>
-                      <Text style={styles.menuLabel}>Theme</Text>
+                      <Text style={[styles.menuLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.menu.theme')}</Text>
                     </TouchableOpacity>
                   </>
                 )}
@@ -304,9 +311,9 @@ export default function DrawerProvider({ children }: { children: React.ReactNode
                 <View style={styles.drawerDivider} />
 
                 {/* Logout row */}
-                <TouchableOpacity style={styles.logoutRow} onPress={handleLogout}>
+                <TouchableOpacity style={[styles.logoutRow, isUrdu && { flexDirection: 'row-reverse' }]} onPress={handleLogout}>
                   <Text style={styles.logoutIcon}>🚪</Text>
-                  <Text style={styles.logoutLabel}>Logout Session</Text>
+                  <Text style={[styles.logoutLabel, isUrdu && { textAlign: 'right' }]}>{t('drawer.logoutSession')}</Text>
                 </TouchableOpacity>
               </ScrollView>
             </Animated.View>

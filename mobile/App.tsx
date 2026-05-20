@@ -1,5 +1,6 @@
 import "./src/global.css";
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { View, ActivityIndicator } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +11,8 @@ import ProviderNavigator from './src/navigation/ProviderNavigator';
 import NotificationToasts from './src/components/NotificationToasts';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './src/lib/firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import i18n, { initI18n } from './src/i18n';
 
 import DrawerProvider from './src/context/DrawerContext';
 import { navigationRef } from './src/navigation/navigationRef';
@@ -18,7 +21,23 @@ const queryClient = new QueryClient();
 
 export default function App() {
   const { user, role, login, logout, fetchUserProfile } = useAuthStore();
+  const [i18nReady, setI18nReady] = useState(false);
 
+  // 1. Cold-start load saved language preference
+  useEffect(() => {
+    const startI18n = async () => {
+      try {
+        await initI18n();
+      } catch (err) {
+        console.warn('Failed to initialize i18n:', err);
+      } finally {
+        setI18nReady(true);
+      }
+    };
+    startI18n();
+  }, []);
+
+  // 2. Sync profile configuration on Authentication State Change
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
@@ -37,6 +56,21 @@ export default function App() {
           };
           await useAuthStore.getState().createUserDoc(firebaseUser.uid, profile);
         }
+
+        // Setup double-persistence sync with user profile preferredLanguage
+        if (profile) {
+          if (profile.preferredLanguage) {
+            await i18n.changeLanguage(profile.preferredLanguage);
+            await AsyncStorage.setItem('preferredLanguage', profile.preferredLanguage);
+          } else {
+            const cachedLang = await AsyncStorage.getItem('preferredLanguage');
+            if (cachedLang && ['en', 'ur', 'roman'].includes(cachedLang)) {
+              profile.preferredLanguage = cachedLang as 'en' | 'ur' | 'roman';
+              await useAuthStore.getState().updateUserDoc(firebaseUser.uid, { preferredLanguage: cachedLang as 'en' | 'ur' | 'roman' });
+            }
+          }
+        }
+        
         login(profile);
       } else {
         logout();
@@ -44,6 +78,15 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  // Render a clean, premium loading indicator while i18n mounts
+  if (!i18nReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F9FAFB' }}>
+        <ActivityIndicator size="large" color="#2563EB" />
+      </View>
+    );
+  }
 
   // Routing logic:
   // 1. No user → Auth flow

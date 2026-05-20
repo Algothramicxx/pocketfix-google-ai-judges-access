@@ -16,8 +16,13 @@ import { useAuthStore } from '../../store/authStore';
 import { ENABLE_MOCK_AUTH, DEMO_CUSTOMER } from '../../config/demo';
 import { auth } from '../../lib/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
+import { useTranslation } from 'react-i18next';
 
 export default function LoginScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const [phoneOrEmail, setPhoneOrEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,8 +31,8 @@ export default function LoginScreen({ navigation }: any) {
 
   const validate = () => {
     const e: typeof errors = {};
-    if (!phoneOrEmail.trim()) e.phone = 'Phone or email is required';
-    if (!password.trim()) e.password = 'Password is required';
+    if (!phoneOrEmail.trim()) e.phone = t('auth.phoneRequired', 'Phone or email is required');
+    if (!password.trim()) e.password = t('auth.passwordRequired', 'Password is required');
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -49,7 +54,7 @@ export default function LoginScreen({ navigation }: any) {
         // onAuthStateChanged in App.tsx will handle redirect
       }
     } catch (e: any) {
-      Alert.alert('Login Failed', e.message || 'Something went wrong');
+      Alert.alert(t('auth.loginFailed', 'Login Failed'), e.message || t('errors.somethingWentWrong', 'Something went wrong'));
     } finally {
       setLoading(false);
     }
@@ -84,17 +89,17 @@ export default function LoginScreen({ navigation }: any) {
             <Text style={styles.logoIcon}>🔧</Text>
           </View>
           <Text style={styles.appName}>PocketFix</Text>
-          <Text style={styles.tagline}>Your AI Service Partner</Text>
+          <Text style={styles.tagline}>{t('auth.tagline', 'Your AI Service Partner')}</Text>
         </View>
 
         {/* Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Welcome back</Text>
-          <Text style={styles.cardSubtitle}>Sign in to continue</Text>
+          <Text style={[styles.cardTitle, { textAlign: textAlignment }]}>{t('auth.welcomeBack', 'Welcome back')}</Text>
+          <Text style={[styles.cardSubtitle, { textAlign: textAlignment }]}>{t('auth.signInToContinue', 'Sign in to continue')}</Text>
 
           <AppInput
-            label="Phone or Email"
-            placeholder="e.g. 0300-1234567"
+            label={t('auth.phoneOrEmail', 'Phone or Email')}
+            placeholder={t('auth.phonePlaceholder', 'e.g. 0300-1234567 or ali@email.com')}
             value={phoneOrEmail}
             onChangeText={setPhoneOrEmail}
             keyboardType="email-address"
@@ -102,8 +107,8 @@ export default function LoginScreen({ navigation }: any) {
             error={errors.phone}
           />
           <AppInput
-            label="Password"
-            placeholder="Enter password"
+            label={t('auth.password', 'Password')}
+            placeholder={t('auth.enterPassword', 'Enter password')}
             value={password}
             onChangeText={setPassword}
             isPassword
@@ -112,46 +117,46 @@ export default function LoginScreen({ navigation }: any) {
 
           <TouchableOpacity
             onPress={() => navigation.navigate('ForgotPassword')}
-            style={styles.forgotBtn}
+            style={[styles.forgotBtn, isUrdu && { alignSelf: 'flex-start' }]}
           >
-            <Text style={styles.forgotText}>Forgot Password?</Text>
+            <Text style={styles.forgotText}>{t('auth.forgotPassword', 'Forgot Password?')}</Text>
           </TouchableOpacity>
 
-          <AppButton label="Sign In" onPress={handleLogin} loading={loading} />
+          <AppButton label={t('auth.signIn', 'Sign In')} onPress={handleLogin} loading={loading} />
 
           <View style={styles.divider}>
             <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>OR</Text>
+            <Text style={styles.dividerText}>{t('auth.or', 'OR')}</Text>
             <View style={styles.dividerLine} />
           </View>
 
           {/* Demo shortcuts */}
-          <Text style={styles.demoLabel}>⚡ Demo Mode — Quick Entry</Text>
-          <View style={styles.demoRow}>
+          <Text style={styles.demoLabel}>{t('auth.demoMode', '⚡ Demo Mode — Quick Entry')}</Text>
+          <View style={[styles.demoRow, isUrdu && { flexDirection: 'row-reverse' }]}>
             <TouchableOpacity
               style={[styles.demoCard, styles.demoCustomer]}
               onPress={() => handleDemoLogin('customer')}
             >
               <Text style={styles.demoCardIcon}>👤</Text>
-              <Text style={styles.demoCardTitle}>Customer</Text>
-              <Text style={styles.demoCardSub}>Request services</Text>
+              <Text style={styles.demoCardTitle}>{t('auth.customer', 'Customer')}</Text>
+              <Text style={styles.demoCardSub}>{t('auth.requestServices', 'Request services')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.demoCard, styles.demoProvider]}
               onPress={() => handleDemoLogin('provider')}
             >
               <Text style={styles.demoCardIcon}>🔧</Text>
-              <Text style={styles.demoCardTitle}>Provider</Text>
-              <Text style={styles.demoCardSub}>Accept jobs</Text>
+              <Text style={styles.demoCardTitle}>{t('auth.provider', 'Provider')}</Text>
+              <Text style={styles.demoCardSub}>{t('auth.acceptJobs', 'Accept jobs')}</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Footer */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Don't have an account? </Text>
+        <View style={[styles.footer, isUrdu && { flexDirection: 'row-reverse' }]}>
+          <Text style={styles.footerText}>{t('auth.noAccount', "Don't have an account? ")}</Text>
           <TouchableOpacity onPress={() => navigation.navigate('CreateAccount')}>
-            <Text style={styles.footerLink}>Create Account</Text>
+            <Text style={styles.footerLink}>{t('auth.createAccount', 'Create Account')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

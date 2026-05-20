@@ -8,10 +8,15 @@ import {
 } from 'react-native';
 import AppButton from '../../components/AppButton';
 import { useAuthStore } from '../../store/authStore';
+import { useTranslation } from 'react-i18next';
 
 type RoleOption = 'customer' | 'provider';
 
 export default function RoleSelectionScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const [selected, setSelected] = useState<RoleOption | null>(null);
   const [loading, setLoading] = useState(false);
   const { setRole, user, updateUserDoc } = useAuthStore();
@@ -24,32 +29,31 @@ export default function RoleSelectionScreen({ navigation }: any) {
       await updateUserDoc(user.uid, { role: selected, onboardingCompleted: false });
     }
     setLoading(false);
-    // Note: navigation happens automatically via AuthNavigator conditionally rendering screens based on role
   };
 
   const roles: { id: RoleOption; icon: string; title: string; subtitle: string; features: string[] }[] = [
     {
       id: 'customer',
       icon: '🏠',
-      title: 'Service Requester',
-      subtitle: 'I need home services',
+      title: t('auth.serviceRequesterTitle', 'Service Requester'),
+      subtitle: t('auth.serviceRequesterSubtitle', 'I need home services'),
       features: [
-        'AI-powered service matching',
-        'Real-time provider tracking',
-        'Transparent pricing',
-        'Rate & review providers',
+        t('auth.reqFeature1', 'AI-powered service matching'),
+        t('auth.reqFeature2', 'Real-time provider tracking'),
+        t('auth.reqFeature3', 'Transparent pricing'),
+        t('auth.reqFeature4', 'Rate & review providers'),
       ],
     },
     {
       id: 'provider',
       icon: '🔧',
-      title: 'Service Provider',
-      subtitle: 'I offer home services',
+      title: t('auth.serviceProviderTitle', 'Service Provider'),
+      subtitle: t('auth.serviceProviderSubtitle', 'I offer home services'),
       features: [
-        'Receive job requests nearby',
-        'Manage your schedule',
-        'Track your earnings',
-        'Build your reputation',
+        t('auth.provFeature1', 'Receive job requests nearby'),
+        t('auth.provFeature2', 'Manage your schedule'),
+        t('auth.provFeature3', 'Track your earnings'),
+        t('auth.provFeature4', 'Build your reputation'),
       ],
     },
   ];
@@ -57,8 +61,8 @@ export default function RoleSelectionScreen({ navigation }: any) {
   return (
     <ScrollView style={styles.bg} contentContainerStyle={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>What brings you here?</Text>
-        <Text style={styles.subtitle}>Choose your role to get started</Text>
+        <Text style={[styles.title, { textAlign: textAlignment }]}>{t('auth.roleSelectionTitle', 'What brings you here?')}</Text>
+        <Text style={[styles.subtitle, { textAlign: textAlignment }]}>{t('auth.roleSelectionSubtitle', 'Choose your role to get started')}</Text>
       </View>
 
       <View style={styles.cardsContainer}>
@@ -72,22 +76,22 @@ export default function RoleSelectionScreen({ navigation }: any) {
               activeOpacity={0.85}
             >
               {isSelected && (
-                <View style={styles.checkBadge}>
+                <View style={[styles.checkBadge, isUrdu ? { left: 16, right: undefined } : { right: 16, left: undefined }]}>
                   <Text style={styles.checkMark}>✓</Text>
                 </View>
               )}
-              <View style={[styles.roleIconBox, isSelected && styles.roleIconBoxSelected]}>
+              <View style={[styles.roleIconBox, isSelected && styles.roleIconBoxSelected, isUrdu && { alignSelf: 'flex-end' }]}>
                 <Text style={styles.roleIcon}>{role.icon}</Text>
               </View>
-              <Text style={[styles.roleTitle, isSelected && styles.roleTitleSelected]}>
+              <Text style={[styles.roleTitle, isSelected && styles.roleTitleSelected, { textAlign: textAlignment }]}>
                 {role.title}
               </Text>
-              <Text style={styles.roleSubtitle}>{role.subtitle}</Text>
+              <Text style={[styles.roleSubtitle, { textAlign: textAlignment }]}>{role.subtitle}</Text>
               <View style={styles.featureList}>
                 {role.features.map((f) => (
-                  <View key={f} style={styles.featureRow}>
-                    <Text style={[styles.featureDot, isSelected && styles.featureDotSelected]}>•</Text>
-                    <Text style={styles.featureText}>{f}</Text>
+                  <View key={f} style={[styles.featureRow, isUrdu && { flexDirection: 'row-reverse' }]}>
+                    <Text style={[styles.featureDot, isSelected && styles.featureDotSelected, isUrdu ? { marginLeft: 8, marginRight: 0 } : { marginRight: 8 }]}>•</Text>
+                    <Text style={[styles.featureText, { textAlign: textAlignment }]}>{f}</Text>
                   </View>
                 ))}
               </View>
@@ -97,7 +101,13 @@ export default function RoleSelectionScreen({ navigation }: any) {
       </View>
 
       <AppButton
-        label={selected ? `Continue as ${selected === 'customer' ? 'Service Requester' : 'Service Provider'}` : 'Select a Role to Continue'}
+        label={
+          selected
+            ? selected === 'customer'
+              ? t('auth.btnContinueAsCustomer', 'Continue as Service Requester')
+              : t('auth.btnContinueAsProvider', 'Continue as Service Provider')
+            : t('auth.btnSelectRole', 'Select a Role to Continue')
+        }
         onPress={handleContinue}
         loading={loading}
         disabled={!selected}

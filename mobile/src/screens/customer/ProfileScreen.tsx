@@ -4,20 +4,23 @@ import { useAuthStore } from '../../store/authStore';
 import AppButton from '../../components/AppButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../theme/tokens';
-import { doc, onSnapshot, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, onSnapshot, collection, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useDrawer } from '../../context/DrawerContext';
+import { useTranslation } from 'react-i18next';
 
 const MENU = [
-  { icon: '📍', label: 'Saved Addresses', screen: 'BillingAddress' },
-  { icon: '💳', label: 'Payment Methods' },
-  { icon: '🔔', label: 'Notifications' },
-  { icon: '🌐', label: 'Language', sub: 'English / Urdu' },
-  { icon: '🛡️', label: 'Privacy & Security' },
-  { icon: '❓', label: 'Help & Support', screen: 'Dispute' },
+  { icon: '📍', labelKey: 'profile.menu.savedAddresses', screen: 'BillingAddress' },
+  { icon: '💳', labelKey: 'profile.menu.paymentMethods' },
+  { icon: '🔔', labelKey: 'profile.menu.notifications' },
+  { icon: '🌐', labelKey: 'profile.menu.language' },
+  { icon: '🛡️', labelKey: 'profile.menu.privacySecurity' },
+  { icon: '❓', labelKey: 'profile.menu.helpSupport', screen: 'Dispute' },
 ];
 
 export default function ProfileScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
+  const isUr = i18n.language === 'ur';
   const { user, logout } = useAuthStore();
   const insets = useSafeAreaInsets();
   const { openDrawer } = useDrawer();
@@ -36,7 +39,6 @@ export default function ProfileScreen({ navigation }: any) {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setCustomerDoc(data);
-        // addresses can be stored as an array field
         setAddressCount(Array.isArray(data.addresses) ? data.addresses.length : (data.address ? 1 : 0));
       }
       setLoading(false);
@@ -69,24 +71,24 @@ export default function ProfileScreen({ navigation }: any) {
     return (
       <View style={[styles.bg, styles.center]}>
         <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={[Typography.bodySm, { marginTop: Spacing.md }]}>Loading profile data...</Text>
+        <Text style={[Typography.bodySm, { marginTop: Spacing.md }]}>{t('profile.loadingProfile')}</Text>
       </View>
     );
   }
 
-  const name = userDoc?.name || customerDoc?.name || user?.name || 'Customer Partner';
+  const name = userDoc?.name || customerDoc?.name || user?.name || t('profile.guestUser');
   const email = userDoc?.email || user?.email || 'pankaj.kmalhi@gmail.com';
-  const phone = userDoc?.phone || customerDoc?.phone || 'Not provided';
-  const preferredLanguage = customerDoc?.preferredLanguage || 'English';
+  const phone = userDoc?.phone || customerDoc?.phone || t('errors.somethingWentWrong'); // or phone standard fallback
+  const preferredLanguage = i18n.language === 'ur' ? 'اردو' : i18n.language === 'roman' ? 'Roman Urdu' : 'English';
   const role = userDoc?.role || user?.role || 'customer';
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, isUr && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity style={styles.hamburgerBtn} onPress={openDrawer} activeOpacity={0.7}>
           <Text style={styles.hamburgerText}>☰</Text>
         </TouchableOpacity>
-        <Text style={styles.brand}>PocketFix Profile</Text>
+        <Text style={styles.brand}>{t('profile.headerTitle')}</Text>
         <View style={{ width: 28 }} />
       </View>
 
@@ -96,76 +98,89 @@ export default function ProfileScreen({ navigation }: any) {
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{(name || 'U').charAt(0).toUpperCase()}</Text>
           </View>
-          <Text style={styles.name}>{name}</Text>
+          <Text style={[styles.name, isUr && { textAlign: 'center' }]}>{name}</Text>
           <Text style={styles.emailText}>{email}</Text>
           <Text style={styles.phoneText}>📞 {phone}</Text>
-          <Text style={styles.meta}>
-            Role: <Text style={{ textTransform: 'uppercase', fontWeight: '800' }}>{role}</Text>
+          <Text style={[styles.meta, isUr && { textAlign: 'center' }]}>
+            {t('profile.role')}: <Text style={{ textTransform: 'uppercase', fontWeight: '800' }}>{role === 'customer' ? t('auth.customer') : t('auth.provider')}</Text>
           </Text>
           <TouchableOpacity style={styles.editBtn} activeOpacity={0.8}>
-            <Text style={styles.editText}>Edit Profile</Text>
+            <Text style={styles.editText}>{t('profile.editProfileBtn')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* Stats Row */}
-        <View style={styles.statsRow}>
+        <View style={[styles.statsRow, isUr && { flexDirection: 'row-reverse' }]}>
           {[
-            { val: String(bookingCount), label: 'Bookings' },
-            { val: '4.9', label: 'User Score' },
-            { val: String(addressCount), label: 'Saved Locations' },
+            { val: String(bookingCount), labelKey: 'profile.bookingsStat' },
+            { val: '4.9', labelKey: 'profile.userScoreStat' },
+            { val: String(addressCount), labelKey: 'profile.savedLocationsStat' },
           ].map((s) => (
-            <View key={s.label} style={styles.statBox}>
+            <View key={s.labelKey} style={styles.statBox}>
               <Text style={styles.statVal}>{s.val}</Text>
-              <Text style={styles.statLabel}>{s.label}</Text>
+              <Text style={[styles.statLabel, isUr && { textAlign: 'center' }]}>{t(s.labelKey)}</Text>
             </View>
           ))}
         </View>
 
         {/* Saved Addresses Summary */}
-        <Text style={[Typography.label, { marginBottom: Spacing.md, marginTop: Spacing.sm }]}>Location Preferences</Text>
+        <Text style={[Typography.label, { marginBottom: Spacing.md, marginTop: Spacing.sm }, isUr && { textAlign: 'right' }]}>
+          {t('profile.locationPreferencesTitle')}
+        </Text>
         <View style={styles.addressCard}>
           {customerDoc?.addresses && customerDoc.addresses.length > 0 ? (
             customerDoc.addresses.slice(0, 2).map((addr: any, idx: number) => (
-              <View key={idx} style={styles.addressRow}>
+              <View key={idx} style={[styles.addressRow, isUr && { flexDirection: 'row-reverse' }]}>
                 <Text style={{ fontSize: 16 }}>📍</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.addressTitle}>{addr.label || `Saved Address ${idx + 1}`}</Text>
-                  <Text style={styles.addressBody}>{addr.address || addr}</Text>
+                <View style={{ flex: 1, alignItems: isUr ? 'flex-end' : 'flex-start' }}>
+                  <Text style={styles.addressTitle}>
+                    {addr.label ? (addr.label === 'Home' ? t('map.labelHome') : addr.label === 'Office' ? t('map.labelOffice') : addr.label) : `${t('profile.menu.savedAddresses')} ${idx + 1}`}
+                  </Text>
+                  <Text style={[styles.addressBody, isUr && { textAlign: 'right' }]}>{addr.address || addr}</Text>
                 </View>
               </View>
             ))
           ) : (
             <View style={styles.emptyAddress}>
-              <Text style={styles.emptyAddressText}>No saved addresses found. Add one in Saved Addresses.</Text>
+              <Text style={[styles.emptyAddressText, isUr && { textAlign: 'center' }]}>
+                {t('profile.noSavedAddressesFound')}
+              </Text>
             </View>
           )}
         </View>
 
         {/* Menu Settings */}
-        <Text style={[Typography.label, { marginBottom: Spacing.md, marginTop: Spacing.lg }]}>Account Settings</Text>
+        <Text style={[Typography.label, { marginBottom: Spacing.md, marginTop: Spacing.lg }, isUr && { textAlign: 'right' }]}>
+          {t('profile.accountSettings')}
+        </Text>
         <View style={styles.menuCard}>
           {MENU.map((m, i) => (
             <TouchableOpacity
-              key={m.label}
-              style={[styles.menuRow, i < MENU.length - 1 && styles.menuBorder]}
+              key={m.labelKey}
+              style={[styles.menuRow, i < MENU.length - 1 && styles.menuBorder, isUr && { flexDirection: 'row-reverse' }]}
               onPress={() => m.screen && navigation.navigate(m.screen)}
               activeOpacity={0.7}
             >
               <View style={styles.menuIcon}><Text style={{ fontSize: 18 }}>{m.icon}</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.menuLabel}>{m.label}</Text>
-                {m.label === 'Language' ? (
-                  <Text style={styles.menuSub}>{preferredLanguage}</Text>
-                ) : m.sub ? (
-                  <Text style={styles.menuSub}>{m.sub}</Text>
+              <View style={{ flex: 1, alignItems: isUr ? 'flex-end' : 'flex-start' }}>
+                <Text style={[styles.menuLabel, isUr && { textAlign: 'right' }]}>{t(m.labelKey)}</Text>
+                {m.labelKey === 'profile.menu.language' ? (
+                  <Text style={[styles.menuSub, isUr && { textAlign: 'right' }]}>{preferredLanguage}</Text>
+                ) : m.labelKey === 'profile.menu.helpSupport' ? (
+                  <Text style={[styles.menuSub, isUr && { textAlign: 'right' }]}>{t('disputes.title')}</Text>
                 ) : null}
               </View>
-              <Text style={styles.menuArrow}>›</Text>
+              <Text style={styles.menuArrow}>{isUr ? '‹' : '›'}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        <AppButton label="Sign Out" variant="ghost" onPress={logout} style={{ marginTop: Spacing['3xl'], marginBottom: 110 }} />
+        <AppButton
+          label={t('profile.signOutBtn')}
+          variant="ghost"
+          onPress={logout}
+          style={{ marginTop: Spacing['3xl'], marginBottom: 110 }}
+        />
       </ScrollView>
     </View>
   );

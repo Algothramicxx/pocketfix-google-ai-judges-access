@@ -13,10 +13,15 @@ import { useAuthStore } from '../../store/authStore';
 import { ENABLE_MOCK_AUTH, MOCK_OTP, DEMO_CUSTOMER } from '../../config/demo';
 import { httpsCallable } from 'firebase/functions';
 import { functions as firebaseFunctions, auth } from '../../lib/firebase';
+import { useTranslation } from 'react-i18next';
 
 const OTP_LENGTH = 6;
 
 export default function OTPVerificationScreen({ navigation, route }: any) {
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
+  const textAlignment = isUrdu ? 'right' : 'left';
+
   const { phoneOrEmail = '', name = '', mode = 'login' } = route.params || {};
   const isEmail = phoneOrEmail.includes('@');
 
@@ -74,10 +79,10 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
       startTimer();
       if (res.data?.demo) {
         // Secrets not set — OTP is in Cloud Functions logs, show hint
-        setDemoOtpHint('Secrets not configured — check Firebase Functions logs for the OTP code.');
+        setDemoOtpHint(t('auth.secretsNotConfigured', 'Secrets not configured — check Firebase Functions logs for the OTP code.'));
       }
     } catch (e: any) {
-      setError(e.message || 'Could not send OTP. Try again.');
+      setError(e.message || t('auth.verificationFailed', 'Could not send OTP. Try again.'));
       setSentOnce(true); // allow retry
     } finally {
       setSending(false);
@@ -111,7 +116,7 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
   const handleVerify = async () => {
     const code = otp.join('');
     if (code.length < OTP_LENGTH) {
-      setError(`Please enter all ${OTP_LENGTH} digits`);
+      setError(t('auth.verifyDigitsError', 'Please enter all 6 digits'));
       return;
     }
     Keyboard.dismiss();
@@ -122,7 +127,7 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
       if (ENABLE_MOCK_AUTH) {
         // ── MOCK path ──────────────────────────────────────────────────────
         if (code !== MOCK_OTP) {
-          setError(`Wrong code. Demo OTP is: ${MOCK_OTP}`);
+          setError(t('auth.wrongDemoCodeError', 'Wrong code. Demo OTP is: 123456'));
           setLoading(false);
           return;
         }
@@ -135,12 +140,12 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
         if (res.data?.valid) {
           await completeAuth();
         } else {
-          setError('Verification failed. Please try again.');
+          setError(t('auth.verificationFailed', 'Verification failed. Please try again.'));
         }
       }
     } catch (e: any) {
       // HttpsError message is in e.message
-      setError(e.message || 'Verification failed.');
+      setError(e.message || t('auth.verificationFailed', 'Verification failed.'));
     } finally {
       setLoading(false);
     }
@@ -184,15 +189,15 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
     return (
       <View style={[styles.bg, { alignItems: 'center', justifyContent: 'center' }]}>
         <ActivityIndicator size="large" color="#2563EB" />
-        <Text style={{ marginTop: 16, color: '#6B7280', fontSize: 15 }}>Sending OTP to {phoneOrEmail}…</Text>
+        <Text style={{ marginTop: 16, color: '#6B7280', fontSize: 15 }}>{t('auth.sendingOtp', 'Sending OTP to {{phoneOrEmail}}…', { phoneOrEmail })}</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.bg}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-        <Text style={styles.backText}>← Back</Text>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backBtn, isUrdu && { alignSelf: 'flex-end' }]}>
+        <Text style={styles.backText}>← {t('common.back', 'Back')}</Text>
       </TouchableOpacity>
 
       <View style={styles.content}>
@@ -200,13 +205,13 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
           <Text style={{ fontSize: 40 }}>{isEmail ? '📧' : '💬'}</Text>
         </View>
 
-        <Text style={styles.title}>
-          {isEmail ? 'Check your email' : 'Verify your number'}
+        <Text style={[styles.title, { textAlign: textAlignment }]}>
+          {isEmail ? t('auth.checkEmail', 'Check your email') : t('auth.verifyNumber', 'Verify your number')}
         </Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.subtitle, { textAlign: textAlignment }]}>
           {isEmail
-            ? `We've sent a 6-digit code to`
-            : `Enter the 6-digit code sent to`}
+            ? t('auth.sentCodeEmail', "We've sent a 6-digit code to")
+            : t('auth.sentCodePhone', "Enter the 6-digit code sent to")}
           {'\n'}
           <Text style={styles.phone}>{phoneOrEmail}</Text>
         </Text>
@@ -216,14 +221,14 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
           <Text style={styles.methodText}>
             {isEmail
               ? ENABLE_MOCK_AUTH
-                ? '🔧 Mock Mode — use code: 123456'
-                : '📬 Real email sent via Gmail SMTP'
-              : '📱 SMS / Phone OTP'}
+                ? t('auth.mockModeBadge', '🔧 Mock Mode — use code: 123456')
+                : t('auth.realEmailBadge', '📬 Real email sent via Gmail SMTP')
+              : t('auth.smsBadge', '📱 SMS / Phone OTP')}
           </Text>
         </View>
 
         {/* OTP Boxes */}
-        <View style={styles.otpRow}>
+        <View style={[styles.otpRow, isUrdu && { flexDirection: 'row-reverse' }]}>
           {otp.map((digit, idx) => (
             <TextInput
               key={idx}
@@ -253,7 +258,7 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
         ) : null}
 
         <AppButton
-          label="Verify & Continue"
+          label={t('auth.verifyContinue', 'Verify & Continue')}
           onPress={handleVerify}
           loading={loading}
           disabled={!sentOnce}
@@ -264,12 +269,12 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
           {canResend ? (
             <TouchableOpacity onPress={handleResend}>
               <Text style={styles.resendLink}>
-                {isEmail && !ENABLE_MOCK_AUTH ? '📧 Resend Email' : 'Resend Code'}
+                {isEmail && !ENABLE_MOCK_AUTH ? t('auth.resendEmail', '📧 Resend Email') : t('auth.resendCode', 'Resend Code')}
               </Text>
             </TouchableOpacity>
           ) : (
             <Text style={styles.timerText}>
-              Resend in <Text style={{ fontWeight: '700' }}>{timer}s</Text>
+              {t('auth.resendIn', 'Resend in {{timer}}s', { timer })}
             </Text>
           )}
         </View>
@@ -279,7 +284,7 @@ export default function OTPVerificationScreen({ navigation, route }: any) {
           style={{ marginTop: 16 }}
         >
           <Text style={styles.changeText}>
-            {isEmail ? '✏️ Use a different email' : '✏️ Use a different number'}
+            {isEmail ? t('auth.useDifferentEmail', '✏️ Use a different email') : t('auth.useDifferentNumber', '✏️ Use a different number')}
           </Text>
         </TouchableOpacity>
       </View>

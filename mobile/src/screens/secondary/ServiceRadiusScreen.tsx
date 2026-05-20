@@ -8,12 +8,15 @@ import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/authStore';
 import { KARACHI_DHA_CENTER } from '../../lib/locationUtils';
+import { useTranslation } from 'react-i18next';
 
 const RADII = [2, 5, 8, 12, 15];
 
 export default function ServiceRadiusScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const user = useAuthStore(state => state.user);
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === 'ur';
 
   const [radius, setRadius] = useState<number>(5);
   const [loading, setLoading] = useState(true);
@@ -52,10 +55,13 @@ export default function ServiceRadiusScreen({ navigation }: any) {
         serviceRadius: radius,
         radiusKm: radius
       });
-      Alert.alert("Success 🎉", `Service dispatch radius set to ${radius} KM.`);
+      Alert.alert(
+        t('map.radiusSavedTitle') || "Success 🎉",
+        t('map.radiusSaved') || `Service dispatch radius set to ${radius} KM.`
+      );
       navigation.goBack();
     } catch (e: any) {
-      Alert.alert("Error", "Failed to save details: " + e.message);
+      Alert.alert(t('common.error') || "Error", (t('provider.profile.saveErrorMsg') || "Failed to save details: ") + e.message);
     } finally {
       setSaving(false);
     }
@@ -71,24 +77,24 @@ export default function ServiceRadiusScreen({ navigation }: any) {
 
   return (
     <View style={[styles.bg, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, isUrdu && { flexDirection: 'row-reverse' }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backArrow}>←</Text>
+          <Text style={styles.backArrow}>{isUrdu ? '→' : '←'}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Service Radius</Text>
+        <Text style={styles.headerTitle}>{t('serviceRadius.headerTitle')}</Text>
         <View style={{ width: 28 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Radius visualizer card */}
-        <View style={styles.visualCard}>
-          <Text style={styles.visualTitle}>🟢 Active Coverage Range</Text>
-          <Text style={styles.visualNumber}>{radius} KM</Text>
-          <Text style={styles.visualSub}>You will receive dispatch matches up to {radius} km from your current GPS locked coordinates.</Text>
+        <View style={[styles.visualCard, isUrdu && { borderLeftWidth: 0, borderRightWidth: 4, borderRightColor: Colors.primary }]}>
+          <Text style={[styles.visualTitle, isUrdu && { textAlign: 'right' }]}>{t('serviceRadius.activeCoverage')}</Text>
+          <Text style={styles.visualNumber}>{radius} {t('tracking.km')}</Text>
+          <Text style={[styles.visualSub, isUrdu && { textAlign: 'center' }]}>{t('serviceRadius.coverageDetail', { radius })}</Text>
         </View>
 
         {/* Dynamic Boundary Visualizer Map */}
-        <Text style={styles.sectionTitle}>Boundary Coverage Preview</Text>
+        <Text style={[styles.sectionTitle, isUrdu && { textAlign: 'right' }]}>{t('serviceRadius.boundaryPreview')}</Text>
         <View style={styles.mapContainer}>
           <MapView
             style={StyleSheet.absoluteFillObject}
@@ -103,8 +109,8 @@ export default function ServiceRadiusScreen({ navigation }: any) {
           >
             <Marker
               coordinate={{ latitude, longitude }}
-              title="Central Base Location"
-              description="Your registered central dispatch address"
+              title={t('serviceRadius.markerTitle') || "Central Base Location"}
+              description={t('serviceRadius.markerDesc') || "Your registered central dispatch address"}
             />
             <Circle
               center={{ latitude, longitude }}
@@ -117,21 +123,23 @@ export default function ServiceRadiusScreen({ navigation }: any) {
         </View>
 
         {/* Radius Choice list */}
-        <Text style={styles.sectionTitle}>Adjust Dispatch Boundary</Text>
+        <Text style={[styles.sectionTitle, isUrdu && { textAlign: 'right' }]}>{t('serviceRadius.adjustBoundary')}</Text>
         {RADII.map((rad) => {
           const isSelected = radius === rad;
           return (
             <TouchableOpacity 
               key={rad} 
-              style={[styles.radCard, isSelected && styles.radCardActive]}
+              style={[styles.radCard, isSelected && styles.radCardActive, isUrdu && { flexDirection: 'row-reverse' }]}
               onPress={() => setRadius(rad)}
               activeOpacity={0.8}
             >
               <View style={[styles.radDot, isSelected && styles.radDotActive]} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.radLabel, isSelected && styles.textActive]}>{rad} Kilometers Radius</Text>
-                <Text style={styles.radSub}>
-                  {rad <= 5 ? '🔋 Best battery, local sectors only' : '⚡ Broad coverage, cross-sector dispatches active'}
+                <Text style={[styles.radLabel, isSelected && styles.textActive, isUrdu && { textAlign: 'right' }]}>
+                  {t('serviceRadius.kmRadius', { rad })}
+                </Text>
+                <Text style={[styles.radSub, isUrdu && { textAlign: 'right' }]}>
+                  {rad <= 5 ? t('serviceRadius.batterySave') : t('serviceRadius.broadCoverage')}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -142,7 +150,7 @@ export default function ServiceRadiusScreen({ navigation }: any) {
           {saving ? (
             <ActivityIndicator size="small" color="#FFF" />
           ) : (
-            <Text style={styles.saveText}>Save Coverage Settings</Text>
+            <Text style={styles.saveText}>{t('serviceRadius.saveSettings')}</Text>
           )}
         </TouchableOpacity>
       </ScrollView>
