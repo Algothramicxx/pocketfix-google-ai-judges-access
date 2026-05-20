@@ -302,7 +302,11 @@ export const extractIntent = functions
 
         lastBookings = bookingsData;
 
-        bookingContextStr = bookingsData.map((b, idx) => {
+        const activeStatuses = ['requested', 'dispatched', 'accepted', 'en_route', 'arrived', 'in_progress', 'reassigning'];
+        const activeBookings = bookingsData.filter(b => activeStatuses.includes(b.status));
+        const pastBookings = bookingsData.filter(b => !activeStatuses.includes(b.status));
+
+        const formatBooking = (b: any) => {
           const providerInfo = b.provider 
             ? `${b.provider.name} (Rating: ${b.provider.rating}/5, On-Time Score: ${b.provider.onTimeScore}%, Base Rate: PKR ${b.provider.baseRate})`
             : "None assigned yet";
@@ -315,8 +319,7 @@ export const extractIntent = functions
             ? `Active Dispute registered! Reason: "${b.dispute.reason}", Status: "${b.dispute.status}"`
             : "No dispute registered.";
 
-          return `Booking #${idx + 1}:
-- Booking ID: ${b.id}
+          return `Booking ID: ${b.id}
 - Service Type: ${b.serviceType}
 - Status: ${b.status} (created at ${b.createdAt?.toDate?.()?.toISOString() || b.createdAt})
 - Location: ${JSON.stringify(b.customerLocation || b.location || 'Unknown')}
@@ -326,13 +329,163 @@ export const extractIntent = functions
 - Dispute Telemetry: ${disputeStr}
 - System Orchestrator Traces:
 ${tracesStr}`;
-        }).join('\n\n');
+        };
+
+        bookingContextStr = "";
+        if (activeBookings.length > 0) {
+          bookingContextStr += `--- ACTIVE BOOKINGS ---\n`;
+          bookingContextStr += activeBookings.map((b, idx) => `[Active Booking ${idx + 1}]\n${formatBooking(b)}`).join('\n\n');
+          bookingContextStr += `\n\n`;
+        }
+        if (pastBookings.length > 0) {
+          bookingContextStr += `--- RECENT PAST BOOKINGS (COMPLETED/CANCELLED) ---\n`;
+          bookingContextStr += pastBookings.map((b, idx) => `[Past Booking ${idx + 1}]\n${formatBooking(b)}`).join('\n\n');
+        }
+        
+        if (!bookingContextStr) {
+          bookingContextStr = "No active or recent bookings found for this customer.";
+        }
       }
     } catch (err: any) {
       console.error("Failed to query booking context:", err.message);
       bookingContextStr = "Error fetching active bookings context from Firestore: " + err.message;
     }
   }
+  // 1.5 Load Active Draft Context
+  let activeDraft: any = null;
+  if (userId) {
+    try {
+      const convSnap = await db.collection('aiConversations').doc(userId).get();
+      if (convSnap.exists) {
+        activeDraft = convSnap.data()?.activeDraft || null;
+      }
+    } catch (err) {
+      console.warn("Failed to fetch activeDraft:", err);
+    }
+  }
+
+  // 1.6 Deterministic Pre-Router for Terminal Bookings
+  const newIntentKeywords = ['new', 'another', 'again', 'book', 'provider', 'technician', 'yes', 'need', 'chahiye', 'dobara', 'naya', 'not working', 'not cooling', 'masla'];
+  const terminalStatuses = ['completed', 'cancelled', 'customer_cancelled', 'provider_cancelled', 'declined', 'timeout'];
+  const isNewIntent = newIntentKeywords.some(kw => message.includes(kw));
+
+  if (!activeDraft && isNewIntent && lastBookings.length > 0) {
+    const latestB = lastBookings[0];
+    if (terminalStatuses.includes(latestB.status)) {
+      activeDraft = {
+        serviceType: latestB.serviceType,
+        source: 'post_cancelled_booking',
+        previousBookingId: latestB.id,
+        location: null,
+        preferredTime: null,
+        urgency: false,
+        description: message
+      };
+      
+      if (userId) {
+        await db.collection('aiConversations').doc(userId).set({ activeDraft }, { merge: true });
+      }
+
+      const isCancelled = latestB.status.includes('cancel');
+      const svcName = (latestB.serviceType || 'service').replace(/_/g, ' ');
+      
+      const replyMessage = preferredLanguage === 'ur' 
+        ? `میں ایک نیا ${svcName} ٹیکنیشن بُک کرنے میں مدد کر سکتا ہوں۔ آپ کی پچھلی بکنگ منسوخ ہو گئی تھی۔ کیا میں وہی پتہ استعمال کروں یا آپ نیا پتہ دینا چاہیں گے؟ اور وقت کیا مناسب رہے گا؟`
+        : `I can help you book a new ${svcName} technician. Your last booking was ${isCancelled ? 'cancelled' : 'completed'}. Should I use the same location, or would you like to enter a new location? Also, what time do you prefer?`;
+
+      return {
+        type: 'new_service_request_missing_info',
+        replyMessage,
+        actions: [
+          { label: "Use Same Location", type: "send_message", text: "Use same location" },
+          { label: "Enter New Location", type: "send_message", text: "I want to enter a new location" },
+          { label: "Today", type: "send_message", text: "Today" },
+          { label: "Tomorrow Morning", type: "send_message", text: "Tomorrow Morning" },
+          { label: "Open Dispute", type: "navigate", screen: "Dispute", bookingId: latestB.id },
+          { label: "View Last Booking", type: "navigate", screen: "BookingDetails", bookingId: latestB.id }
+        ]
+      };
+    }
+  }
+
+  // 1.7 If activeDraft exists, check if user is answering slots (deterministic slot-filling for speed)
+  if (activeDraft) {
+    let draftUpdated = false;
+    
+    // Check location
+    if (!activeDraft.location) {
+      if (message.includes('same location') || message.includes('same') || message.includes('yes')) {
+        const prevB = lastBookings.find(b => b.id === activeDraft.previousBookingId);
+        if (prevB && prevB.location) {
+          activeDraft.location = prevB.location;
+          draftUpdated = true;
+        } else {
+          activeDraft.location = 'Use saved address';
+          draftUpdated = true;
+        }
+      } else if (message.length > 5 && !['today', 'tomorrow', 'now', 'morning', 'evening'].includes(message)) {
+        // Very basic extraction, we'll let Gemini refine it if needed, or just assume it's the location
+        activeDraft.location = message;
+        draftUpdated = true;
+      }
+    }
+
+    // Check time
+    if (!activeDraft.preferredTime) {
+      const timeKeywords = ['now', 'today', 'tomorrow', 'morning', 'evening', 'afternoon', 'kal', 'aaj', 'abhi', 'am', 'pm'];
+      const foundTime = timeKeywords.find(kw => message.includes(kw));
+      if (foundTime) {
+        activeDraft.preferredTime = message;
+        draftUpdated = true;
+      }
+    }
+
+    if (draftUpdated && userId) {
+      await db.collection('aiConversations').doc(userId).set({ activeDraft }, { merge: true });
+    }
+
+    // Check if ready
+    if (activeDraft.location && activeDraft.preferredTime && activeDraft.serviceType) {
+      // Clear draft
+      if (userId) {
+        await db.collection('aiConversations').doc(userId).set({ activeDraft: null }, { merge: true });
+      }
+      
+      const svcName = activeDraft.serviceType.replace(/_/g, ' ');
+      return {
+        type: 'new_service_request_ready',
+        replyMessage: `Got it! You need ${svcName}. I've extracted the details. If everything looks correct, tap continue.`,
+        intent: {
+          service: activeDraft.serviceType,
+          location: activeDraft.location,
+          time: activeDraft.preferredTime,
+          urgency: activeDraft.urgency || false,
+          description: activeDraft.description || message,
+          confidenceScore: 1.0
+        }
+      };
+    } else {
+      // Still missing info
+      let missingMsg = "Please provide the missing details.";
+      if (!activeDraft.location && !activeDraft.preferredTime) {
+        missingMsg = "Could you please provide the location and preferred time?";
+      } else if (!activeDraft.location) {
+        missingMsg = "What location should I use?";
+      } else if (!activeDraft.preferredTime) {
+        missingMsg = "What time do you prefer?";
+      }
+      
+      return {
+        type: 'new_service_request_missing_info',
+        replyMessage: missingMsg,
+        actions: [
+          { label: "Today", type: "send_message", text: "Today" },
+          { label: "Tomorrow Morning", type: "send_message", text: "Tomorrow Morning" }
+        ]
+      };
+    }
+  }
+
 
   // 2. Rule-based fallback (in case Gemini is unavailable or errors out)
   const ruleBasedFallback = (): any => {
@@ -345,9 +498,16 @@ ${tracesStr}`;
     const bookingKeywords = [
       'order', 'booking', 'request', 'technician', 'provider', 'accepted', 'status',
       'where', 'eta', 'coming', 'assigned', 'cancel', 'reschedule', 'bill', 'invoice',
-      'dispute', 'review', 'kya hua', 'progress', 'kahan', 'location', 'time'
+      'dispute', 'review', 'kya hua', 'progress', 'kahan', 'location', 'time',
+      'working', 'fixed', 'problem', 'late', 'issue', 'not provided'
     ];
-    const isBookingFollowUp = lastBookings.length > 0 && bookingKeywords.some(keyword => message.includes(keyword));
+    // Broaden the rule-based fallback to catch service names if active booking exists
+    const hasServiceMention = lastBookings.some(b => {
+      const svc = b.serviceType.split('_')[0].toLowerCase(); // e.g. "ac" from "ac_repair"
+      return message.includes(svc);
+    });
+    
+    const isBookingFollowUp = lastBookings.length > 0 && (bookingKeywords.some(keyword => message.includes(keyword)) || hasServiceMention);
 
     // Dynamic service label mapping
     const serviceLabels: Record<string, { en: string; ur: string; roman: string }> = {
@@ -484,29 +644,29 @@ ${tracesStr}`;
     }
 
     let replyMessage = "";
+    const isReady = service !== 'unknown' && hasTime && hasLoc;
+
     if (preferredLanguage === 'ur') {
       replyMessage = service !== 'unknown' 
-        ? `سمجھ گیا۔ مجھے آپ کی ${sLabel} کی درخواست پر کام کرنے دیں...` 
+        ? (isReady ? `سمجھ گیا۔ مجھے آپ کی ${sLabel} کی درخواست پر کام کرنے دیں...` : `کیا آپ براہ کرم مجھے ${sLabel} کے لیے اپنا مقام اور وقت بتا سکتے ہیں؟`)
         : "السلام علیکم! میں پاکٹ فکس کا ذہین اسسٹنٹ ہوں۔ آج میں آپ کی کیا مدد کر سکتا ہوں؟";
     } else if (preferredLanguage === 'roman') {
       replyMessage = service !== 'unknown' 
-        ? `Got it! Mujhe aap ki ${sLabel} request process karne dein...` 
+        ? (isReady ? `Got it! Mujhe aap ki ${sLabel} request process karne dein...` : `Kya aap mujhe ${sLabel} ke liye apna location aur time bata sakte hain?`)
         : "Hello! Main PocketFix ka intelligent assistant hoon. Aaj main aap ki kya madad kar sakta hoon?";
     } else {
       replyMessage = service !== 'unknown' 
-        ? `Got it! Let me process your ${service.replace(/_/g, ' ')} request...` 
+        ? (isReady ? `Got it! Let me process your ${service.replace(/_/g, ' ')} request...` : `Could you please provide your location and preferred time for the ${service.replace(/_/g, ' ')}?`)
         : "Hello! I am FIXIT, your intelligent service assistant. How can I help you today?";
     }
 
     return {
-      type: 'new_service_request',
-      isComplete: service !== 'unknown' && hasTime && hasLoc,
-      requiresConfirmation: service !== 'unknown' && hasTime && hasLoc,
+      type: isReady ? 'new_service_request_ready' : (service !== 'unknown' ? 'new_service_request_missing_info' : 'general_chat'),
       replyMessage,
       intent: service !== 'unknown' ? { 
         service, 
-        location: 'Unknown', 
-        time: 'ASAP', 
+        location: hasLoc ? 'Extracted Location' : null, 
+        time: hasTime ? 'Extracted Time' : null, 
         urgency: message.includes('urgent') || message.includes('jaldi') || message.includes('emergency'), 
         description: message, 
         confidenceScore: 0.8 
@@ -528,10 +688,10 @@ Your job is to act as a persistent operations companion who understands the user
 PREFERRED LANGUAGE PREFERENCE:
 - Current customer's preferred language code: "${preferredLanguage}"
 - You MUST formulate your conversational answers and responses ("message" and "replyMessage") strictly in the preferred language:
-  - If preferred language is "ur": respond in standard Urdu script characters (using Urdu vocabulary and grammar). E.g. "جی ہاں، آپ کے اے سی ٹیکنیشن..."
-  - If preferred language is "roman": respond in Roman Urdu (Urdu vocabulary and grammar but written using English alphabets). E.g. "Ji haan, aap ke AC technician..."
+  - If preferred language is "ur": respond in standard Urdu script characters. E.g. "جی ہاں، آپ کے اے سی ٹیکنیشن..."
+  - If preferred language is "roman": respond in Roman Urdu. E.g. "Ji haan, aap ke AC technician..."
   - If preferred language is "en": respond in standard conversational English.
-- Regardless of the preferred language, do NOT translate structural JSON keys, values like service types, screen names, or action labels like "Track Provider" or "Chat with Provider". Keep the action label values in English so the mobile app matches them perfectly.
+- Regardless of the preferred language, do NOT translate structural JSON keys, values like service types, screen names, or action labels like "Track Provider" or "Chat with Provider". Keep the action label values in English.
 
 REAL-TIME BOOKING CONTEXT FROM FIRESTORE (Use this to answer active queries!):
 =========================================
@@ -548,66 +708,80 @@ LIFECYCLE STATUS EXPLANATIONS:
 - 'cancelled' or 'cancelled_system': Job was cancelled.
 
 ==================================================
-1. AI MESSAGE CLASSIFICATION ROUTER
+1. MESSAGE CLASSIFICATION & ROUTING RULES
 ==================================================
-You must first classify every incoming user message into one of these intents:
+You must classify every incoming user message into one of these EXACT types:
 
-A. NEW_SERVICE_REQUEST
-User is explicitly trying to book a new service. (e.g. "I need AC repair tomorrow", "Leakage in bathroom plumber needed")
+1. "new_service_request_missing_info"
+Use this if the user is requesting a new service (or explicitly confirmed they want a new request), BUT missing required slot-filling fields: serviceType, location, or time.
+ACTION: Ask a targeted clarification question for the missing info. DO NOT process the request yet.
 
-B. BOOKING_STATUS_QUERY
-User is asking about an existing booking's status. (e.g. "Is my order accepted?", "Has my booking been approved?", "Status kya hai?")
+2. "new_service_request_ready"
+Use this if the user is requesting a new service AND all required fields (serviceType, location, time) are provided/extracted.
+ACTION: Return the complete intent so the system can match a provider.
 
-C. PROVIDER_STATUS_QUERY
-User is asking provider location/ETA/acceptance/status. (e.g. "Where is my provider?", "ETA component?", "When will Ali arrive?")
+3. "post_cancelled_booking_options"
+Use this if the user has a CANCELLED Past Booking and is asking for a new technician, asking about the cancellation, or expressing frustration.
+ACTION: Acknowledge the cancellation and offer options to book new or open dispute.
 
-D. BOOKING_ACTION_REQUEST
-User wants to cancel, reschedule, dispute, or review. (e.g. "Cancel my AC booking", "I need to open a dispute", "Show my bill/invoice")
+4. "post_completed_booking_support"
+Use this if the user has a COMPLETED Past Booking and is complaining the issue isn't fixed, or wants to book again.
+ACTION: Acknowledge completion and offer options to book new or open dispute.
 
-E. EXPLANATION_QUERY
-User asks why a provider was selected, reassigned, or priced. (e.g. "Why was Ali assigned?", "Why did my technician change?")
+5. "booking_follow_up"
+Use this if the user has an ACTIVE booking and asks for status, ETA, provider details, or asks to reschedule/cancel.
 
-F. GENERAL_SUPPORT_QUERY
-Support, help, privacy, billing, or general queries. (e.g. "How does payment work?", "What is your privacy policy?")
+6. "dispute_intent"
+Use this if the user explicitly wants to open a dispute for an active or past booking.
 
-==================================================
-2. BOOKING CONTEXT PRIORITY RULE
-==================================================
-CRITICAL RULE: If the customer has an active or recent booking listed in the FIRESTORE context above, and their message contains any booking keywords:
-"order", "booking", "request", "technician", "provider", "accepted", "status", "where", "ETA", "coming", "assigned", "cancel", "reschedule", "bill", "invoice", "dispute", "review", "Ali", "technician", "electrician", "plumber"
-
-Then you MUST classify it as an existing booking follow-up query (B, C, D, or E), NOT a new service request.
-For example, "Does the AC technician accept my order?" or "Has the AC technician accepted my order?" MUST be classified as BOOKING_STATUS_QUERY, not NEW_SERVICE_REQUEST.
+7. "general_chat"
+Use this for general questions, help, or greetings not related to a booking.
 
 ==================================================
-3. MULTI-BOOKING CLARIFICATION RULE
+2. SLOT-FILLING LOGIC (CRITICAL FOR NEW REQUESTS)
 ==================================================
-If the user has multiple active bookings and it's ambiguous which one they are asking about, list them and ask: "Which booking are you referring to?" In the JSON output, keep type as "booking_answer", and return no action buttons until they specify.
+Before outputting "new_service_request_ready", you MUST have extracted:
+- service: "ac_repair | plumbing | electrical_wiring | home_cleaning | unknown"
+- location: Address, sector, phase, or "Use saved address/previous address" if context implies.
+- time: "now", "today evening", "tomorrow 10 AM", etc.
+
+If any of these 3 are missing, output "new_service_request_missing_info" and set "replyMessage" to ask for the missing details.
+Examples:
+- Missing location: "I can help you book an AC technician. What location should I send them to?"
+- Missing time: "What time would you prefer — now, today evening, or tomorrow morning?"
+- Missing both: "Please share your location and preferred time so I can find the best available technician."
 
 ==================================================
-4. DECISION EXPLANATION RULE
+3. PREVIOUS BOOKING CONTEXT HANDLING
 ==================================================
-If the user asks "Why this provider?" or "Why was Ali assigned?", look at the system's "agent traces" telemetry for matching details. Explain that the matching engine evaluates ratings, distances, on-time scores, or that the previous provider rejected/timed-out, triggering self-healing recovery.
+If the user's message is "I need new AC technician" and they have a CANCELLED AC booking:
+Output "post_cancelled_booking_options" and say: "I noticed your last AC repair booking was cancelled. Would you like to book a new technician or open a dispute?"
+Include action chips: Book New Technician, Open Dispute, View Details.
+
+If they say "AC still not fixed" and they have a COMPLETED AC booking:
+Output "post_completed_booking_support" and say: "I noticed your last AC repair booking was completed. If the issue is still not fixed, you can open a dispute or book another technician."
+
+==================================================
+4. REQUEST DEDUPLICATION RULE
+==================================================
+If the user's message is a new service need for a category where they ALREADY have an ACTIVE (not completed/cancelled) booking, output "booking_follow_up" and ask: "You already have an active [Category] booking. Do you want to continue with the current booking or create a new request?"
+Include action chips: Track Provider, Create New Request.
 
 ==================================================
 5. SAFELY MANAGING ACTIONS RULE
 ==================================================
 - DO NOT automatically trigger mutating actions like cancel_booking unless the user explicitly confirms it.
-- If they say "Cancel my booking", ask: "Are you sure you want to cancel your AC Repair booking? Tapping 'Yes, Cancel' below will immediately cancel the order." Do not perform the action yet, but include a cancel action chip so they can click it.
-- ONLY when they explicitly confirm (e.g., "Yes, cancel", "Please confirm cancellation", or "yes cancel"), set type to "booking_answer" and return a cancel_booking action.
 
 ==================================================
-6. RESPONSE PAYLOAD SCHEMAS
+6. RESPONSE PAYLOAD SCHEMA
 ==================================================
-Depending on your classification, return ONE of these two strict JSON structures:
+Return a strict JSON structure matching the required classification type:
 
---- SCHEMA 1: FOR NEW SERVICE REQUESTS (type: "new_service_request") ---
-Only use this if classification is "NEW_SERVICE_REQUEST".
 {
-  "type": "new_service_request",
-  "isComplete": boolean (true if standard service intent extraction like service, location, time is complete, false otherwise),
-  "requiresConfirmation": boolean (true if intent is complete and you want to show the intent confirmation card),
-  "replyMessage": "Got it! Let me process your request...",
+  "type": "new_service_request_missing_info" | "new_service_request_ready" | "post_cancelled_booking_options" | "post_completed_booking_support" | "booking_follow_up" | "dispute_intent" | "general_chat",
+  "replyMessage": "Conversational, natural answer in English/Urdu/Roman Urdu.",
+  
+  // IF type is "new_service_request_ready" or "new_service_request_missing_info", include intent object:
   "intent": { 
      "service": "ac_repair | plumbing | electrical_wiring | home_cleaning | unknown",
      "location": "extracted location or null",
@@ -615,29 +789,15 @@ Only use this if classification is "NEW_SERVICE_REQUEST".
      "urgency": boolean,
      "description": "symptoms summary or null",
      "confidenceScore": number
-  }
-}
+  },
 
---- SCHEMA 2: FOR ALL BOOKING QUESTIONS / SUPPORT / EXPLANATIONS (type: "booking_answer") ---
-Use this for classes B, C, D, E, and F. NEVER show the intent confirmation card for these.
-{
-  "type": "booking_answer",
-  "message": "Conversational, natural answer in English/Urdu/Roman Urdu utilizing the actual Firestore data above formulated strictly in the user's preferred language code.",
-  "bookingId": "target active/recent booking ID from Firestore",
-  "bookingStatus": "status of that booking (e.g. dispatched, accepted, en_route, etc.)",
+  // IF type is booking_follow_up or post_* or dispute_intent, include bookingId and status:
+  "bookingId": "target active/recent booking ID from Firestore (if applicable)",
+  "bookingStatus": "status of that booking (if applicable)",
+  
+  // Include action chips based on context
   "actions": [
-    { 
-      "label": "Track Provider", 
-      "type": "navigate", 
-      "screen": "Tracking", 
-      "bookingId": "booking_id"
-    },
-    { 
-      "label": "Chat with Provider", 
-      "type": "navigate", 
-      "screen": "ChatScreen", 
-      "bookingId": "booking_id"
-    }
+    { "label": "Label", "type": "navigate | send_message | cancel_booking", "screen": "...", "bookingId": "...", "text": "..." }
   ]
 }
 
@@ -647,7 +807,12 @@ Supported Actions in actions array:
 - { "label": "View Details", "type": "navigate", "screen": "BookingDetails", "bookingId": "..." }
 - { "label": "Open Dispute", "type": "navigate", "screen": "Dispute", "bookingId": "..." }
 - { "label": "⚡ Confirm Cancellation", "type": "cancel_booking", "bookingId": "..." }
-Only include actions that are relevant and possible based on current booking status (e.g. don't track a provider if status is requested/dispatched).
+- { "label": "Book Again", "type": "send_message", "text": "I need a new technician" }
+- { "label": "Create New Request", "type": "send_message", "text": "Yes, create a new request anyway" }
+
+CRITICAL RULE FOR ACTIONS:
+- If bookingStatus is 'cancelled' or 'completed', you MUST NEVER include 'Track Provider' or 'Chat with Provider'. ONLY include 'Book Again', 'Open Dispute', or 'View Details'.
+- If bookingStatus is active ('requested', 'dispatched', 'accepted', 'en_route', 'in_progress'), DO NOT include 'Book Again'. Include 'Track Provider' and 'Chat with Provider'.
 
 Conversation History:
 ${history}

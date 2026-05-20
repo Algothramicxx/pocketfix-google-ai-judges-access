@@ -169,7 +169,9 @@ export default function AIChatScreen({ navigation, route }: any) {
         setLoading(false);
 
         // 3. Write bot responses back to Firestore
-        if (parsedIntent.type === 'booking_answer') {
+        const isFollowUpOrSupport = ['booking_follow_up', 'post_cancelled_booking_options', 'post_completed_booking_support', 'dispute_intent', 'general_chat', 'booking_answer'].includes(parsedIntent.type);
+
+        if (isFollowUpOrSupport) {
           await addDoc(messagesRef, {
             sender: 'assistant',
             text: parsedIntent.message || parsedIntent.replyMessage || t('chat.checkedBookingStatus', "I've checked your booking status."),
@@ -179,55 +181,51 @@ export default function AIChatScreen({ navigation, route }: any) {
               actions: parsedIntent.actions || (parsedIntent.action ? [parsedIntent.action] : [])
             }
           });
-        } else {
-          // type === 'new_service_request' or fallback
-          const isComplete = parsedIntent.isComplete === true || parsedIntent.requiresConfirmation === true;
-          if (!isComplete) {
+        } else if (parsedIntent.type === 'new_service_request_missing_info') {
+          await addDoc(messagesRef, {
+            sender: 'assistant',
+            text: parsedIntent.replyMessage || t('chat.provideMoreInfo', "Please provide a bit more info so I can help you better."),
+            createdAt: serverTimestamp(),
+            metadata: { 
+              type: 'text',
+              actions: parsedIntent.actions || (parsedIntent.action ? [parsedIntent.action] : [])
+            }
+          });
+        } else if (parsedIntent.type === 'new_service_request_ready' || parsedIntent.type === 'new_service_request') {
+          const intentData = parsedIntent.intent || parsedIntent;
+          if (intentData.confidenceScore < 0.6 && intentData.service === 'unknown') {
             await addDoc(messagesRef, {
               sender: 'assistant',
-              text: parsedIntent.replyMessage || t('chat.provideMoreInfo', "Please provide a bit more info so I can help you better."),
+              text: t('chat.couldNotUnderstand', "I couldn't quite understand exactly what service you need. Could you clarify?"),
               createdAt: serverTimestamp(),
-              metadata: { 
-                type: 'text',
-                actions: parsedIntent.actions || (parsedIntent.action ? [parsedIntent.action] : [])
+              metadata: {
+                type: 'suggestions',
+                data: ['AC Repair', 'Plumbing', 'Electrical Wiring', 'Home Cleaning']
               }
             });
           } else {
-            const intentData = parsedIntent.intent || parsedIntent;
-            if (intentData.confidenceScore < 0.6 && intentData.service === 'unknown') {
-              await addDoc(messagesRef, {
-                sender: 'assistant',
-                text: t('chat.couldNotUnderstand', "I couldn't quite understand exactly what service you need. Could you clarify?"),
-                createdAt: serverTimestamp(),
-                metadata: {
-                  type: 'suggestions',
-                  data: ['AC Repair', 'Plumbing', 'Electrical Wiring', 'Home Cleaning']
-                }
-              });
-            } else {
-              const svcName = (intentData.service || 'Service').replace(/_/g, ' ');
-              const urgencyTxt = intentData.urgency ? ' (High Priority)' : '';
-              
-              // Add conversation intro message
-              await addDoc(messagesRef, {
-                sender: 'assistant',
-                text: parsedIntent.replyMessage || `Got it! You need ${svcName}${urgencyTxt}.\n\nI've extracted the details below. If everything looks correct, tap continue and I will match you with the best available providers.`,
-                createdAt: serverTimestamp(),
-                metadata: { type: 'text' }
-              });
+            const svcName = (intentData.service || 'Service').replace(/_/g, ' ');
+            const urgencyTxt = intentData.urgency ? ' (High Priority)' : '';
+            
+            // Add conversation intro message
+            await addDoc(messagesRef, {
+              sender: 'assistant',
+              text: parsedIntent.replyMessage || `Got it! You need ${svcName}${urgencyTxt}.\n\nI've extracted the details below. If everything looks correct, tap continue and I will match you with the best available providers.`,
+              createdAt: serverTimestamp(),
+              metadata: { type: 'text' }
+            });
 
-              // Add the intent card block
-              await addDoc(messagesRef, {
-                sender: 'assistant',
-                text: '',
-                createdAt: serverTimestamp(),
-                intent: intentData,
-                metadata: { 
-                  type: 'intent_card',
-                  actions: parsedIntent.actions || (parsedIntent.action ? [parsedIntent.action] : [])
-                }
-              });
-            }
+            // Add the intent card block
+            await addDoc(messagesRef, {
+              sender: 'assistant',
+              text: '',
+              createdAt: serverTimestamp(),
+              intent: intentData,
+              metadata: { 
+                type: 'intent_card',
+                actions: parsedIntent.actions || (parsedIntent.action ? [parsedIntent.action] : [])
+              }
+            });
           }
         }
 
@@ -362,6 +360,8 @@ export default function AIChatScreen({ navigation, route }: any) {
       navigation.navigate('Dispute', { bookingId });
     } else if (type === 'view_invoice') {
       navigation.navigate('BookingDetails', { bookingId });
+    } else if (type === 'send_message') {
+      send(action.text);
     }
   };
 
@@ -582,13 +582,15 @@ export default function AIChatScreen({ navigation, route }: any) {
             <View style={styles.bookingContextContainer}>
               <View style={[styles.bookingContextInfo, isUrdu && { flexDirection: 'row-reverse' }]}>
                 <Text style={styles.bookingContextTitle}>
-                  {t('chat.activeBookingHeader')}: {String(t('home.serviceList.' + activeBooking.serviceType.toLowerCase().replace(' ', '_'), activeBooking.serviceType)).toUpperCase()}
+                  {['completed', 'cancelled', 'cancelled_system', 'customer_cancelled', 'provider_cancelled', 'declined', 'timeout'].includes(activeBooking.status) 
+                    ? t('chat.lastBookingHeader', 'Last Booking') 
+                    : t('chat.activeBookingHeader')}: {String(t('home.serviceList.' + activeBooking.serviceType.toLowerCase().replace(' ', '_'), activeBooking.serviceType)).toUpperCase()}
                 </Text>
                 <View style={[styles.bookingContextStatusWrap, isUrdu && { flexDirection: 'row-reverse' }]}>
                   <View style={[
                     styles.statusDot,
                     activeBooking.status === 'completed' ? { backgroundColor: Colors.success } :
-                    activeBooking.status === 'cancelled' || activeBooking.status === 'cancelled_system' ? { backgroundColor: Colors.error } :
+                    ['cancelled', 'cancelled_system', 'customer_cancelled', 'provider_cancelled', 'declined', 'timeout'].includes(activeBooking.status) ? { backgroundColor: Colors.error } :
                     { backgroundColor: Colors.warning }
                   ]} />
                   <Text style={styles.bookingContextStatus}>
@@ -597,7 +599,7 @@ export default function AIChatScreen({ navigation, route }: any) {
                 </View>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.contextQuickScroll} contentContainerStyle={styles.contextQuickScrollContent}>
-                {activeBooking.status !== 'completed' && activeBooking.status !== 'cancelled' && activeBooking.status !== 'cancelled_system' && (
+                {!['completed', 'cancelled', 'cancelled_system', 'customer_cancelled', 'provider_cancelled', 'declined', 'timeout'].includes(activeBooking.status) && (
                   <>
                     <TouchableOpacity 
                       style={[styles.contextChip, isUrdu && { flexDirection: 'row-reverse' }]} 
@@ -652,15 +654,15 @@ export default function AIChatScreen({ navigation, route }: any) {
                   </>
                 )}
 
-                {activeBooking.status === 'completed' && (
+                {['cancelled', 'cancelled_system', 'customer_cancelled', 'provider_cancelled', 'declined', 'timeout'].includes(activeBooking.status) && (
                   <>
                     <TouchableOpacity 
                       style={[styles.contextChip, isUrdu && { flexDirection: 'row-reverse' }]} 
-                      onPress={() => navigation.navigate('BookingDetails', { bookingId: activeBooking.id })}
+                      onPress={() => send(t('chat.bookAgainPrompt', 'I need a new {{service}} technician', { service: t('home.serviceList.' + activeBooking.serviceType.toLowerCase().replace(' ', '_'), activeBooking.serviceType) }))}
                       activeOpacity={0.8}
                     >
-                      <Text style={styles.contextChipEmoji}>🧾</Text>
-                      <Text style={styles.contextChipText}>{t('chat.viewInvoiceChip')}</Text>
+                      <Text style={styles.contextChipEmoji}>🔄</Text>
+                      <Text style={styles.contextChipText}>{t('chat.bookAgainChip', 'Book Again')}</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity 
@@ -668,8 +670,48 @@ export default function AIChatScreen({ navigation, route }: any) {
                       onPress={() => navigation.navigate('BookingDetails', { bookingId: activeBooking.id })}
                       activeOpacity={0.8}
                     >
+                      <Text style={styles.contextChipEmoji}>ℹ️</Text>
+                      <Text style={styles.contextChipText}>{t('chat.viewDetailsChip', 'View Details')}</Text>
+                    </TouchableOpacity>
+                    
+                    <TouchableOpacity 
+                      style={[styles.contextChip, isUrdu && { flexDirection: 'row-reverse' }]} 
+                      onPress={() => navigation.navigate('Dispute', { bookingId: activeBooking.id })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.contextChipEmoji}>⚠️</Text>
+                      <Text style={styles.contextChipText}>{t('chat.openDisputeChip')}</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
+                {activeBooking.status === 'completed' && (
+                  <>
+                    <TouchableOpacity 
+                      style={[styles.contextChip, isUrdu && { flexDirection: 'row-reverse' }]} 
+                      onPress={() => navigation.navigate('BookingDetails', { bookingId: activeBooking.id })}
+                      activeOpacity={0.8}
+                    >
                       <Text style={styles.contextChipEmoji}>⭐</Text>
                       <Text style={styles.contextChipText}>{t('chat.leaveReviewChip')}</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity 
+                      style={[styles.contextChip, isUrdu && { flexDirection: 'row-reverse' }]} 
+                      onPress={() => navigation.navigate('Dispute', { bookingId: activeBooking.id })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.contextChipEmoji}>⚠️</Text>
+                      <Text style={styles.contextChipText}>{t('chat.openDisputeChip')}</Text>
+                    </TouchableOpacity>
+                    
+                    <TouchableOpacity 
+                      style={[styles.contextChip, isUrdu && { flexDirection: 'row-reverse' }]} 
+                      onPress={() => send(t('chat.bookAgainPrompt', 'I need a new {{service}} technician', { service: t('home.serviceList.' + activeBooking.serviceType.toLowerCase().replace(' ', '_'), activeBooking.serviceType) }))}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.contextChipEmoji}>🔄</Text>
+                      <Text style={styles.contextChipText}>{t('chat.bookAgainChip', 'Book Again')}</Text>
                     </TouchableOpacity>
                   </>
                 )}
