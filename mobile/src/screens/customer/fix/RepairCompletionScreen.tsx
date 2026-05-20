@@ -52,7 +52,7 @@ export default function RepairCompletionScreen({ navigation, route }: any) {
           text: '📷 Camera',
           onPress: async () => {
             const result = await ImagePicker.launchCameraAsync({
-              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+              mediaTypes: 'Images' as any,
               quality: 0.8, base64: true, allowsEditing: true, aspect: [4, 3],
             });
             if (!result.canceled && result.assets[0]) {
@@ -65,7 +65,7 @@ export default function RepairCompletionScreen({ navigation, route }: any) {
           text: '🖼️ Gallery',
           onPress: async () => {
             const result = await ImagePicker.launchImageLibraryAsync({
-              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+              mediaTypes: 'Images' as any,
               quality: 0.8, base64: true, allowsEditing: true, aspect: [4, 3],
             });
             if (!result.canceled && result.assets[0]) {

@@ -972,12 +972,20 @@ export const verifyEmailOTP = functions.https.onCall(
 // AI VISUAL FIX ASSISTANT — GEMINI VISION POWERED REPAIR GUIDANCE
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ─── High-risk keywords that should NEVER receive DIY instructions ────────────
-const HIGH_RISK_PATTERNS = [
-  'exposed wire', 'sparks', 'gas leak', 'burning smell', 'structural crack',
-  'ceiling collapse', 'main breaker', 'electrical panel', 'fuse box',
-  'live wire', 'short circuit smoke', 'foundation', 'load bearing wall',
-  'gas pipe', 'lpg', 'natural gas'
+// ─── 4-Tier Safety Mode ───────────────────────────────────────────────────────
+// SAFE_DIY        → full DIY steps, no special warnings needed
+// CAUTION_DIY     → full steps + strong safety warnings, user must acknowledge
+// LIMITED_DIY     → safe inspection/prep/documentation steps only (no dangerous work)
+// PROFESSIONAL_ONLY → extreme danger only: active fire, live sparks, gas smell, flooded+electrical
+type SafetyMode = 'SAFE_DIY' | 'CAUTION_DIY' | 'LIMITED_DIY' | 'PROFESSIONAL_ONLY';
+
+// Only these extreme patterns force PROFESSIONAL_ONLY
+const EXTREME_DANGER_PATTERNS = [
+  'active fire', 'on fire', 'catching fire',
+  'gas smell', 'gas leak', 'lpg leak', 'natural gas smell',
+  'live sparks', 'sparking wire', 'exposed live wire', 'arc flash',
+  'flooded room', 'water and electricity', 'flood electrical',
+  'structural collapse', 'ceiling collapsing', 'wall collapsing',
 ];
 
 // ─── Points formula ───────────────────────────────────────────────────────────
@@ -991,7 +999,8 @@ function calculatePoints(difficulty: 'easy' | 'medium' | 'hard', firstTry: boole
 
 // ─── 1. analyzeRepairImage ────────────────────────────────────────────────────
 // Gemini Vision analyzes user's uploaded image, returns diagnosis + step plan.
-// Enforces safety guardrails for high-risk issues.
+// Uses 4-tier safety mode — always provides guidance, never hard-blocks DIY
+// except for extreme active-danger situations (PROFESSIONAL_ONLY).
 
 export const analyzeRepairImage = functions
   .runWith({ secrets: ['GEMINI_API_KEY'], timeoutSeconds: 120 })
@@ -1011,41 +1020,51 @@ export const analyzeRepairImage = functions
     const systemPrompt = `You are "RepairBot" — an expert AI home repair assistant for PocketFix Pakistan.
 A user has uploaded an image of a broken or damaged item in their home.
 
-Your job:
-1. Identify the problem from the image
-2. Assess the risk level: "low" | "medium" | "high"
-3. Determine if DIY is safe (shouldDIY: boolean)
-4. HIGH-RISK items (NEVER provide DIY steps): exposed electrical wires, sparks, gas leaks, burning smell, structural cracks, ceiling damage, main electrical panel, live cables, foundation issues, LPG/gas pipes
-5. For safe DIY items, generate 6–8 clear step-by-step repair instructions
+CORE PRINCIPLE: You must ALWAYS provide a helpful guidance plan. Never completely block the user journey unless the situation is an active emergency hazard. For risky issues, provide only safe inspection, preparation, isolation, or non-invasive steps — do not provide dangerous instructions. Recommend a professional as optional or strongly recommended based on risk.
 
-LANGUAGE: Respond in the language specified by lang code: "${language}" 
-- "en" = English
-- "ur" = Urdu script  
-- "roman" = Roman Urdu (Urdu words written in English letters)
+SAFETY MODE SYSTEM — choose exactly ONE:
+1. SAFE_DIY: Low risk. Generate 6–8 full DIY repair steps. Professional optional.
+2. CAUTION_DIY: Medium risk. Generate 6–8 DIY steps with clear safety notes. User must acknowledge precautions. Professional recommended but optional.
+3. LIMITED_DIY: High risk but manageable. Generate 6–8 SAFE steps only: inspection, turning off power/water if safe to do externally, documenting the issue, cleaning around area, checking simple external causes, tightening visible external parts, preparing information for a technician. Do NOT include: opening electrical panels, touching exposed wires, internal gas pipe work, structural repair, unsafe internal appliance disassembly. Professional strongly recommended.
+4. PROFESSIONAL_ONLY: Extreme active danger ONLY. Use ONLY for: active fire or smoke, gas smell/leak, exposed live wire with visible sparks or arc flash, room flooding combined with active electrical hazard, imminent structural collapse. Even then, generate 4–6 emergency SAFETY steps (step away, shut off main supply if accessible from safe distance, ventilate if gas, keep others away, call professional/emergency).
 
-Return STRICT JSON (no markdown):
+STEP GENERATION RULES:
+- For SAFE_DIY / CAUTION_DIY: normal repair steps with tools and instructions
+- For LIMITED_DIY: safe inspection and preparation steps only. Each step must have isSafeInspectionStep: true
+- For PROFESSIONAL_ONLY: emergency safety steps. Label them clearly. Each step must have isSafeInspectionStep: true, requiresProfessional: true
+
+LANGUAGE: Respond in the language specified: "${language}" (en=English, ur=Urdu script, roman=Roman Urdu)
+
+Return STRICT JSON (no markdown, no code blocks):
 {
-  "issueTitle": "Brief issue name (e.g. 'Leaking Kitchen Tap')",
+  "issueTitle": "Brief issue name",
   "category": "plumbing|electrical|carpentry|appliance_repair|painting|general",
   "diagnosis": "Clear 2-3 sentence description of what you see and what is wrong",
-  "riskLevel": "low|medium|high",
-  "shouldDIY": boolean,
-  "professionalRecommended": boolean,
+  "riskLevel": "low|medium|high|extreme",
+  "safetyMode": "SAFE_DIY|CAUTION_DIY|LIMITED_DIY|PROFESSIONAL_ONLY",
+  "confidenceScore": 0.95,
   "safetyPrecautions": ["array of 2-4 safety warnings"],
-  "requiredTools": ["array of 3-6 tools/materials needed"],
+  "requiredTools": ["array of 3-6 tools/materials — for LIMITED_DIY use only safe external tools"],
   "difficulty": "easy|medium|hard",
   "estimatedTime": "e.g. 30–45 minutes",
+  "diyAllowed": true,
+  "limitedDiy": false,
+  "professionalRecommended": true,
+  "professionalRequired": false,
+  "stopConditions": ["situations where user must stop immediately and call professional"],
+  "stopReason": "Only if PROFESSIONAL_ONLY — explain the active danger",
   "steps": [
     {
       "stepNumber": 1,
       "title": "Short step title",
-      "instruction": "Detailed instruction for this step",
+      "instruction": "Detailed clear instruction",
       "expectedOutcome": "What should be visible/done when step is complete",
-      "safetyNote": "Any safety note for this step (empty string if none)",
-      "proofRequired": boolean
+      "safetyNote": "Safety note for this step (empty string if none)",
+      "proofRequired": true,
+      "isSafeInspectionStep": false,
+      "requiresProfessional": false
     }
-  ],
-  "stopReason": "Only if shouldDIY is false — explain why user must call a professional"
+  ]
 }`;
 
     try {
@@ -1065,22 +1084,64 @@ Return STRICT JSON (no markdown):
             ]
           }
         ],
-        config: { responseMimeType: 'application/json', temperature: 0.2 }
+        config: { responseMimeType: 'application/json', temperature: 0.15 }
       });
 
       const rawText = response.text?.trim() || '{}';
-      const parsed = JSON.parse(rawText);
+      // Strip any accidental markdown fences
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
 
-      // Safety override — force stop on detected high-risk patterns
-      const diagLower = (parsed.diagnosis || '').toLowerCase();
-      const isHighRisk = HIGH_RISK_PATTERNS.some(p => diagLower.includes(p));
-      if (isHighRisk) {
-        parsed.riskLevel = 'high';
-        parsed.shouldDIY = false;
-        parsed.professionalRecommended = true;
-        parsed.steps = [];
-        parsed.stopReason = 'Safety risk detected. Please contact a certified professional immediately.';
+      // ── SafetyAgent: smart 4-tier safety override ─────────────────────────
+      // Only escalate to PROFESSIONAL_ONLY for confirmed extreme active danger
+      const diagLower = ((parsed.diagnosis || '') + ' ' + (parsed.issueTitle || '')).toLowerCase();
+      const isExtremeDanger = EXTREME_DANGER_PATTERNS.some(p => diagLower.includes(p));
+
+      let safetyMode: SafetyMode = parsed.safetyMode || 'CAUTION_DIY';
+
+      if (isExtremeDanger) {
+        // Hard override to PROFESSIONAL_ONLY for active extreme danger
+        safetyMode = 'PROFESSIONAL_ONLY';
+        parsed.riskLevel = 'extreme';
+        parsed.professionalRequired = true;
+        parsed.diyAllowed = false;
+        parsed.limitedDiy = false;
+        // Ensure emergency steps are flagged correctly
+        if (parsed.steps && parsed.steps.length > 0) {
+          parsed.steps = parsed.steps.map((s: any) => ({
+            ...s,
+            isSafeInspectionStep: true,
+            requiresProfessional: true,
+          }));
+        } else {
+          // Generate fallback emergency steps if Gemini didn't
+          parsed.steps = [
+            { stepNumber: 1, title: 'Step Away Immediately', instruction: 'Move all people away from the hazard zone. Do not touch any electrical switches or outlets near the area.', expectedOutcome: 'Everyone is at safe distance.', safetyNote: 'Do not re-enter until cleared by professionals.', proofRequired: false, isSafeInspectionStep: true, requiresProfessional: true },
+            { stepNumber: 2, title: 'Shut Off Main Supply (If Safe)', instruction: 'If the main electrical/gas/water shutoff is accessible WITHOUT entering the hazard zone, shut it off now. If not accessible safely, skip this step.', expectedOutcome: 'Main supply is off or skipped safely.', safetyNote: 'Never reach into flooded, sparking, or fire areas to operate controls.', proofRequired: false, isSafeInspectionStep: true, requiresProfessional: true },
+            { stepNumber: 3, title: 'Ventilate If Gas Smell', instruction: 'If you smell gas, open all windows and doors from outside the building. Do not operate any electrical switches inside.', expectedOutcome: 'Fresh air is flowing through the space.', safetyNote: 'One spark can ignite gas. Leave immediately if smell is strong.', proofRequired: false, isSafeInspectionStep: true, requiresProfessional: true },
+            { stepNumber: 4, title: 'Keep Others Away', instruction: 'Prevent anyone from entering the area. Alert neighbours if risk is spreading (fire/gas).', expectedOutcome: 'Area is secured and people are warned.', safetyNote: '', proofRequired: false, isSafeInspectionStep: true, requiresProfessional: true },
+            { stepNumber: 5, title: 'Call Emergency / Professional', instruction: 'Call the relevant emergency service (firefighters for fire/gas: 16, KESC/HESCO for electrical: 118) or book a PocketFix emergency professional below.', expectedOutcome: 'Help is on the way.', safetyNote: 'Do not attempt repairs yourself until the area is cleared by professionals.', proofRequired: false, isSafeInspectionStep: true, requiresProfessional: true },
+          ];
+        }
+        parsed.stopReason = parsed.stopReason || 'Active extreme hazard detected. This situation requires immediate professional or emergency response.';
+      } else {
+        // Validate and normalize safetyMode from Gemini's response
+        const validModes: SafetyMode[] = ['SAFE_DIY', 'CAUTION_DIY', 'LIMITED_DIY', 'PROFESSIONAL_ONLY'];
+        if (!validModes.includes(safetyMode)) {
+          // Infer from riskLevel if Gemini gave an invalid mode
+          safetyMode = parsed.riskLevel === 'low' ? 'SAFE_DIY' : parsed.riskLevel === 'medium' ? 'CAUTION_DIY' : 'LIMITED_DIY';
+        }
+        parsed.diyAllowed = safetyMode !== 'PROFESSIONAL_ONLY';
+        parsed.limitedDiy = safetyMode === 'LIMITED_DIY';
+        parsed.professionalRequired = safetyMode === 'PROFESSIONAL_ONLY';
       }
+
+      parsed.safetyMode = safetyMode;
+
+      // ── SafetyAgent reasoning summary ─────────────────────────────────────
+      const safetyReasoning = isExtremeDanger
+        ? `PROFESSIONAL_ONLY: Extreme danger pattern detected in diagnosis ("${diagLower.slice(0, 80)}"). Emergency steps provided only.`
+        : `${safetyMode}: riskLevel=${parsed.riskLevel}. No extreme danger patterns matched. ${parsed.steps?.length || 0} guidance steps generated.`;
 
       // Create repairSession in Firestore
       const sessionRef = db.collection('repairSessions').doc();
@@ -1089,18 +1150,21 @@ Return STRICT JSON (no markdown):
         category: parsed.category || 'general',
         issueTitle: parsed.issueTitle || 'Unknown Issue',
         riskLevel: parsed.riskLevel || 'medium',
+        safetyMode,
+        diyAllowed: parsed.diyAllowed !== false,
+        limitedDiy: parsed.limitedDiy === true,
+        professionalRecommended: parsed.professionalRecommended !== false,
+        professionalRequired: parsed.professionalRequired === true,
         beforeImageUrl: '',
         afterImageUrl: '',
-        status: parsed.shouldDIY === false ? 'stopped_unsafe' : 'in_progress',
+        status: safetyMode === 'PROFESSIONAL_ONLY' ? 'stopped_unsafe' : 'in_progress',
         currentStep: 1,
         totalSteps: parsed.steps?.length || 0,
         pointsEarned: 0,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         completedAt: null,
-        professionalRecommended: parsed.professionalRecommended || false,
         language,
         difficulty: parsed.difficulty || 'medium',
-        shouldDIY: parsed.shouldDIY !== false,
         safetyAcknowledged: false,
         firstTrySuccess: true,
         diagnosis: {
@@ -1108,18 +1172,20 @@ Return STRICT JSON (no markdown):
           category: parsed.category,
           description: parsed.diagnosis,
           riskLevel: parsed.riskLevel,
+          safetyMode,
           safetyPrecautions: parsed.safetyPrecautions || [],
           requiredTools: parsed.requiredTools || [],
           difficulty: parsed.difficulty,
           estimatedTime: parsed.estimatedTime,
+          stopConditions: parsed.stopConditions || [],
           stopReason: parsed.stopReason || null,
+          confidenceScore: parsed.confidenceScore || 0.85,
         }
       };
 
       await db.runTransaction(async (tx) => {
         tx.set(sessionRef, sessionData);
 
-        // Create sub-collection steps
         if (parsed.steps && parsed.steps.length > 0) {
           for (const step of parsed.steps) {
             const stepRef = sessionRef.collection('steps').doc(`step_${step.stepNumber}`);
@@ -1130,6 +1196,8 @@ Return STRICT JSON (no markdown):
               expectedOutcome: step.expectedOutcome,
               safetyNote: step.safetyNote || '',
               proofRequired: step.proofRequired !== false,
+              isSafeInspectionStep: step.isSafeInspectionStep === true,
+              requiresProfessional: step.requiresProfessional === true,
               proofImageUrl: null,
               status: step.stepNumber === 1 ? 'active' : 'locked',
               feedback: '',
@@ -1140,23 +1208,36 @@ Return STRICT JSON (no markdown):
         }
       });
 
+      // Log SafetyAgent trace with full 4-tier reasoning
       await logAgentTrace({
         bookingId: sessionRef.id,
-        agentName: 'IntentAgent',
+        agentName: 'VisionDiagnosisAgent',
         action: 'AnalyzeRepairImage',
-        input: { userId, language, imageProvided: true },
-        output: { sessionId: sessionRef.id, riskLevel: parsed.riskLevel, shouldDIY: parsed.shouldDIY, stepCount: parsed.steps?.length || 0 },
-        reasoning: `Vision analysis: ${parsed.issueTitle}. Risk: ${parsed.riskLevel}. DIY: ${parsed.shouldDIY}.`
+        input: { userId, language, imageProvided: true, mimeType },
+        output: { sessionId: sessionRef.id, riskLevel: parsed.riskLevel, safetyMode, stepCount: parsed.steps?.length || 0 },
+        reasoning: `Vision analysis complete: "${parsed.issueTitle}". Risk: ${parsed.riskLevel}. Safety decision: ${safetyReasoning}`
+      });
+
+      await logAgentTrace({
+        bookingId: sessionRef.id,
+        agentName: 'SafetyAgent',
+        action: 'DetermineSafetyMode',
+        input: { diagnosisText: parsed.diagnosis?.slice(0, 120), riskLevel: parsed.riskLevel, extremeDangerDetected: isExtremeDanger },
+        output: { safetyMode, diyAllowed: parsed.diyAllowed, limitedDiy: parsed.limitedDiy, professionalRequired: parsed.professionalRequired, stepCount: parsed.steps?.length || 0 },
+        reasoning: safetyReasoning
       });
 
       return {
         sessionId: sessionRef.id,
         diagnosis: sessionData.diagnosis,
         steps: parsed.steps || [],
-        shouldDIY: sessionData.shouldDIY,
+        safetyMode,
+        diyAllowed: sessionData.diyAllowed,
+        limitedDiy: sessionData.limitedDiy,
         riskLevel: parsed.riskLevel,
         difficulty: parsed.difficulty || 'medium',
         professionalRecommended: sessionData.professionalRecommended,
+        professionalRequired: sessionData.professionalRequired,
       };
     } catch (err: any) {
       console.error('[analyzeRepairImage] Error:', err.message);

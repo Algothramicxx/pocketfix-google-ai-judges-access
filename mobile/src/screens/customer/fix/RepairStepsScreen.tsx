@@ -33,10 +33,11 @@ const CATEGORY_TO_SERVICE_MAP: Record<string, string> = {
 export default function RepairStepsScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
-  const { sessionId } = route.params || {};
+  const { sessionId, safetyMode: routeSafetyMode } = route.params || {};
 
   const [session, setSession] = useState<any>(null);
   const [steps, setSteps] = useState<any[]>([]);
+  const [safetyMode, setSafetyMode] = useState<string>(routeSafetyMode || 'CAUTION_DIY');
   const [verifying, setVerifying] = useState(false);
   const [currentActiveStep, setCurrentActiveStep] = useState(1);
   const [proofImages, setProofImages] = useState<Record<number, { uri: string; base64: string }>>({});
@@ -75,6 +76,7 @@ export default function RepairStepsScreen({ navigation, route }: any) {
       if (snap.exists()) {
         const data = snap.data();
         setSession(data);
+        setSafetyMode(data.safetyMode || routeSafetyMode || 'CAUTION_DIY');
         setCurrentActiveStep(data.currentStep || 1);
 
         // Animate progress bar
@@ -133,7 +135,7 @@ export default function RepairStepsScreen({ navigation, route }: any) {
             text: '📷 Take Photo',
             onPress: async () => {
               const result = await ImagePicker.launchCameraAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                mediaTypes: 'Images' as any,
                 quality: 0.6,
                 base64: true,
                 allowsEditing: true,
@@ -152,7 +154,7 @@ export default function RepairStepsScreen({ navigation, route }: any) {
             text: '🖼️ From Gallery',
             onPress: async () => {
               const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                mediaTypes: 'Images' as any,
                 quality: 0.6,
                 base64: true,
                 allowsEditing: true,
@@ -326,7 +328,24 @@ export default function RepairStepsScreen({ navigation, route }: any) {
         <Text style={styles.progressLabel}>{completedSteps}/{totalSteps} steps complete</Text>
       </View>
 
-      {/* Professional Escalation Banner (Ecosystem Cohesion) */}
+      {/* Safety Mode Banner */}
+      {safetyMode === 'PROFESSIONAL_ONLY' && (
+        <View style={styles.proOnlyBanner}>
+          <Text style={styles.proOnlyBannerText}>🚨 Emergency Safety Steps — Contact a Professional Immediately</Text>
+        </View>
+      )}
+      {safetyMode === 'LIMITED_DIY' && (
+        <View style={styles.limitedBanner}>
+          <Text style={styles.limitedBannerText}>🔍 Safe Inspection Guide — Non-invasive steps only. Book a pro for full repair.</Text>
+        </View>
+      )}
+      {safetyMode === 'CAUTION_DIY' && (
+        <View style={styles.cautionBanner}>
+          <Text style={styles.cautionBannerText}>⚠️ Caution Mode — Follow all safety notes carefully on each step.</Text>
+        </View>
+      )}
+
+      {/* Professional Escalation Banner */}
       <View style={styles.escalateBanner}>
         <View style={{ flex: 1 }}>
           <Text style={styles.escalateTitle}>Stuck or Unsafe?</Text>
@@ -367,6 +386,12 @@ export default function RepairStepsScreen({ navigation, route }: any) {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stepTitle}>{step.title}</Text>
+                  {step.isSafeInspectionStep && (
+                    <Text style={styles.inspectionBadge}>🔍 Safe Inspection Step</Text>
+                  )}
+                  {step.requiresProfessional && (
+                    <Text style={styles.proBadge}>👷 Requires Professional</Text>
+                  )}
                   {step.status === 'locked' && (
                     <Text style={styles.stepLocked}>Complete previous steps to unlock</Text>
                   )}
@@ -557,4 +582,25 @@ const styles = StyleSheet.create({
   submitBtnDisabled: { backgroundColor: Colors.textMuted, opacity: 0.5 },
   submitBtnIcon: { fontSize: 18 },
   submitBtnLabel: { fontSize: 14, fontWeight: '800', color: '#fff' },
+
+  // Safety mode banners
+  proOnlyBanner: {
+    backgroundColor: Colors.errorBg, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm,
+    borderBottomWidth: 1, borderBottomColor: Colors.error + '40',
+  },
+  proOnlyBannerText: { fontSize: 12, fontWeight: '800', color: Colors.error, textAlign: 'center' },
+  limitedBanner: {
+    backgroundColor: '#FFF7ED', paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm,
+    borderBottomWidth: 1, borderBottomColor: '#F9731640',
+  },
+  limitedBannerText: { fontSize: 12, fontWeight: '800', color: '#F97316', textAlign: 'center' },
+  cautionBanner: {
+    backgroundColor: Colors.warningBg, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm,
+    borderBottomWidth: 1, borderBottomColor: Colors.warning + '40',
+  },
+  cautionBannerText: { fontSize: 12, fontWeight: '800', color: Colors.warning, textAlign: 'center' },
+
+  // Step type badges
+  inspectionBadge: { fontSize: 10, fontWeight: '700', color: '#F97316', marginTop: 2 },
+  proBadge: { fontSize: 10, fontWeight: '700', color: Colors.error, marginTop: 1 },
 });

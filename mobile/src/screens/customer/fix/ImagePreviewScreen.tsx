@@ -5,22 +5,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { httpsCallable } from 'firebase/functions';
-import { ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { functions as fbFunctions } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/authStore';
 import { Colors, Spacing, Radius, Shadows, Typography } from '../../../theme/tokens';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-// Try to get storage — may not exist yet in the firebase.ts config
-let storage: any = null;
-try {
-  const { getStorage } = require('firebase/storage');
-  const { getApp } = require('firebase/app');
-  storage = getStorage(getApp(), 'gs://aiseekho-fbeb1.appspot.com');
-} catch (e) {
-  console.warn('[ImagePreview] Storage not initialized, using base64 directly');
-}
+// Storage blob upload is skipped in React Native — Expo doesn't support
+// creating Blobs from ArrayBuffer. We pass base64 directly to the Cloud Function.
 
 export default function ImagePreviewScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
@@ -72,26 +64,15 @@ export default function ImagePreviewScreen({ navigation, route }: any) {
     setAnalyzing(true);
 
     try {
-      // Upload image to Storage if available
-      let beforeImageUrl = '';
-      if (storage) {
-        try {
-          const storageRef = ref(storage, `repairImages/${user.uid}/temp_${Date.now()}.jpg`);
-          await uploadString(storageRef, imageBase64, 'base64', { contentType: mimeType });
-          beforeImageUrl = await getDownloadURL(storageRef);
-        } catch (storageErr) {
-          console.warn('[ImagePreview] Storage upload failed, continuing with base64:', storageErr);
-        }
-      }
-
-      // Call Gemini Vision
+      // Skip Storage blob upload — React Native (Expo) cannot create Blobs from ArrayBuffer.
+      // The Cloud Function accepts base64 directly, which is more reliable.
       const analyzeRepairImage = httpsCallable(fbFunctions, 'analyzeRepairImage');
       const result: any = await analyzeRepairImage({
         imageBase64,
         mimeType,
         userId: user.uid,
         language: 'en',
-        beforeImageUrl,
+        beforeImageUrl: '',
       });
 
       setProgress(100);
@@ -103,18 +84,26 @@ export default function ImagePreviewScreen({ navigation, route }: any) {
         sessionId: result.data.sessionId,
         diagnosis: result.data.diagnosis,
         steps: result.data.steps,
-        shouldDIY: result.data.shouldDIY,
+        safetyMode: result.data.safetyMode || 'CAUTION_DIY',
+        diyAllowed: result.data.diyAllowed !== false,
+        limitedDiy: result.data.limitedDiy === true,
         riskLevel: result.data.riskLevel,
         difficulty: result.data.difficulty,
         professionalRecommended: result.data.professionalRecommended,
+        professionalRequired: result.data.professionalRequired === true,
         imageUri,
       });
     } catch (err: any) {
       setAnalyzing(false);
       console.error('[ImagePreview] Analysis error:', err);
+
+      // Provide a specific message if the Cloud Function hasn't been deployed yet
+      const isNotFound = err?.code === 'functions/not-found' || err?.message?.includes('not-found');
       Alert.alert(
         'Analysis Failed',
-        'Gemini Vision could not analyze the image. Please ensure the image is clear and try again.\n\n' + (err.message || ''),
+        isNotFound
+          ? '⚠️ The AI analysis function is not deployed yet.\n\nRun:\n  cd firebase && npx firebase-tools@latest deploy --only functions\n\nThen try again.'
+          : 'Gemini Vision could not analyze the image. Please ensure the image is clear and try again.\n\n' + (err.message || ''),
         [{ text: 'OK' }]
       );
     }

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 const TABS = [
   { key: 'ExploreTab', icon: '🔍', activeIcon: '🔍', labelKey: 'navigation.explore', defaultLabel: 'Explore' },
   { key: 'AIChatTab', icon: '🤖', activeIcon: '🤖', labelKey: 'navigation.aiChat', defaultLabel: 'AI Chat' },
-  { key: 'AIFixTab', icon: '🔧', activeIcon: '🔧', labelKey: 'navigation.aiFix', defaultLabel: 'FixIt AI' },
+  { key: 'AIFixTab', icon: '🛠️', activeIcon: '🛠️', labelKey: 'navigation.aiFix', defaultLabel: 'FixIt AI' },
   { key: 'BookingsTab', icon: '📋', activeIcon: '📋', labelKey: 'navigation.bookings', defaultLabel: 'Bookings' },
   { key: 'MessagesTab', icon: '💬', activeIcon: '💬', labelKey: 'navigation.messages', defaultLabel: 'Messages' },
 ];
@@ -54,10 +54,11 @@ export default function CustomTabBar({ state, descriptors, navigation }: any) {
   const activeRoute = state.routes[state.index];
   const focusedRouteName = getFocusedRouteNameFromRoute(activeRoute) ?? activeRoute.name;
   
-  // Hide bottom tab bar in full chat/message/deep fix screens to optimize real-estate
+  // Hide bottom tab bar only on deeply nested / full-screen sub-screens.
+  // NOTE: 'AIFixTab' (the root of the AI Fix stack) must NOT be in this list —
+  // hiding it causes the tab bar to vanish the moment the user taps the FixIt AI tab.
   if (
     focusedRouteName === 'AIChat' ||
-    focusedRouteName === 'AIFixTab' ||
     focusedRouteName === 'MessagesTab' ||
     focusedRouteName === 'ChatScreen' ||
     focusedRouteName === 'ImagePreview' ||

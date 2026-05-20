@@ -106,7 +106,7 @@ export default function AIFixAssistantScreen({ navigation }: any) {
           return;
         }
         result = await ImagePicker.launchCameraAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          mediaTypes: 'Images' as any,
           quality: 0.8,
           base64: true,
           allowsEditing: true,
@@ -119,7 +119,7 @@ export default function AIFixAssistantScreen({ navigation }: any) {
           return;
         }
         result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          mediaTypes: 'Images' as any,
           quality: 0.8,
           base64: true,
           allowsEditing: true,
@@ -159,7 +159,7 @@ export default function AIFixAssistantScreen({ navigation }: any) {
           <Text style={styles.menuIcon}>☰</Text>
         </TouchableOpacity>
         <View style={styles.headerTitle}>
-          <Text style={styles.headerTitleText}>🔧 AI Fix Assistant</Text>
+          <Text style={styles.headerTitleText}>🛠️ FixIt AI</Text>
           <Text style={styles.headerSubtitle}>Fix it yourself — guided by AI</Text>
         </View>
         <TouchableOpacity
