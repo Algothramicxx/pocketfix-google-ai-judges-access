@@ -64,7 +64,11 @@ export default function IntentConfirmationScreen({ navigation, route }: any) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.detailLabel}>LOCATION</Text>
-              <Text style={styles.detailValue}>{intent.location || 'DHA Phase 5, Street 12'}</Text>
+              <Text style={styles.detailValue}>
+                {typeof intent.location === 'object' && intent.location
+                  ? (intent.location.label || intent.location.address || JSON.stringify(intent.location))
+                  : (intent.location || 'DHA Phase 5, Street 12')}
+              </Text>
               <Text style={styles.detailSub}>Villa 42-B</Text>
             </View>
             <TouchableOpacity style={styles.editBtn}><Text style={styles.editIcon}>✏️</Text></TouchableOpacity>

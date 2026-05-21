@@ -1,12 +1,16 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "PocketFix",
+    "slug": "pocketfix",
     "version": "1.0.0",
     "orientation": "portrait",
+    "scheme": "pocketfix",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
+    "plugins": [
+      "expo-font"
+    ],
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -16,6 +20,13 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.pocketfix.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "INTERNET",
+        "CAMERA"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -25,6 +36,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "6857fd85-0736-4bd1-b68d-3e1b85e1ca3c"
+      }
+    },
+    "owner": "pankajkumar1"
   }
 }

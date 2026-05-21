@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "firebase:emulators": "cd firebase && firebase emulators:start --only firestore,functions,auth",
-    "firebase:seed": "cd firebase/functions && npm run build && npm run seed",
+    "firebase:seed": "GCLOUD_PROJECT=aiseekho-fbeb1 GOOGLE_CLOUD_PROJECT=aiseekho-fbeb1 npm --prefix firebase/functions run build && GCLOUD_PROJECT=aiseekho-fbeb1 GOOGLE_CLOUD_PROJECT=aiseekho-fbeb1 npm --prefix firebase/functions run seed",
     "mobile:start": "cd mobile && npx expo start",
     "demo:init": "npm run firebase:seed",
     "demo:start": "concurrently \"npm run firebase:emulators\" \"npm run mobile:start\""

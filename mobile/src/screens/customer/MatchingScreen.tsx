@@ -42,8 +42,36 @@ export default function MatchingScreen({ route, navigation }: any) {
       let lat = KARACHI_DHA_CENTER.latitude;
       let lng = KARACHI_DHA_CENTER.longitude;
 
-      // 1. Fetch customer's real coordinates from their active Firestore profile
-      if (user?.uid) {
+      let locStr = '';
+      if (typeof intent.location === 'object' && intent.location) {
+        locStr = String(intent.location.label || intent.location.address || '');
+        if (intent.location.lat && intent.location.lng) {
+          lat = intent.location.lat;
+          lng = intent.location.lng;
+          setCustomerCoords({ latitude: lat, longitude: lng });
+        }
+      } else {
+        locStr = String(intent.location || '');
+      }
+      const locLower = locStr.toLowerCase();
+      if (locLower.includes('g-13') || locLower.includes('g13')) {
+        lat = 33.628;
+        lng = 72.982;
+        setCustomerCoords({ latitude: lat, longitude: lng });
+      } else if (locLower.includes('e-11') || locLower.includes('e11')) {
+        lat = 33.682;
+        lng = 72.988;
+        setCustomerCoords({ latitude: lat, longitude: lng });
+      } else if (locLower.includes('f-11') || locLower.includes('f11')) {
+        lat = 33.684;
+        lng = 72.992;
+        setCustomerCoords({ latitude: lat, longitude: lng });
+      } else if (locLower.includes('islamabad')) {
+        lat = 33.684;
+        lng = 73.048;
+        setCustomerCoords({ latitude: lat, longitude: lng });
+      } else if (user?.uid) {
+        // Fetch customer's real coordinates from their active Firestore profile
         const custSnap = await getDoc(doc(db, 'customers', user.uid));
         if (custSnap.exists()) {
           const cData = custSnap.data();

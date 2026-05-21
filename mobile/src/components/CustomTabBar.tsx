@@ -13,6 +13,10 @@ const TABS = [
   { key: 'MessagesTab', icon: '💬', activeIcon: '💬', labelKey: 'navigation.messages', defaultLabel: 'Messages' },
 ];
 
+// Height of the bar itself (icon 32 + label 14 + dot 8 + paddingVertical 8*2 = 70).
+// Screens rendered under the absolute-positioned tab bar must add this as marginBottom.
+export const TAB_BAR_HEIGHT = 70;
+
 function TabItem({ tab, active, onPress }: { tab: typeof TABS[0]; active: boolean; onPress: () => void }) {
   const { t } = useTranslation();
   const scale = useRef(new Animated.Value(1)).current;

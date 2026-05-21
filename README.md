@@ -101,6 +101,201 @@ Final Guaranteed Rate:       PKR 1850
 
 ---
 
+## 🧠 AI Fixit: Vision-Guided Self-Repair & Safety Swarm Engine
+
+One of PocketFix’s most powerful, customer-centric features is **AI Fixit**—an autonomous, vision-guided DIY self-repair assistant that empowers users to diagnose and fix basic household issues themselves. 
+
+Rather than serving as a passive list of instructional articles, AI Fixit integrates **real-time computer vision**, a **4-tier dynamic safety engine**, **multilingual instruction parsing**, **visual proof verification**, and **gamified leaderboards** into a seamless, self-healing loop.
+
+---
+
+### 🌐 E2E Self-Healing & Visual Repair Flow
+
+When a user captures an image of a broken faucet, exposed wire, or damage in the home, the system executes an event-driven agentic state machine:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Homeowner (Mobile Client)
+    participant App as mobile/ (React Native Expo)
+    participant CF as Firebase Cloud Functions (Node.js)
+    participant Gemini as Gemini 2.5 Flash API
+    participant DB as Cloud Firestore (NoSQL)
+
+    User->>App: Take & Upload Image of Damage
+    App->>CF: Call analyzeRepairImage(imageBase64)
+    Note over CF: VisionDiagnosisAgent & SafetyAgent Initialized
+    CF->>Gemini: Stream Base64 image + System Instructions
+    Gemini-->>CF: Return structured JSON (Diagnosis, Safety Mode, 6-8 steps)
+    Note over CF: Enforce Safety Override Guards & patterns
+    CF->>DB: Transactionally write repairSessions/{sessionId} + Steps collection
+    CF-->>App: Return Diagnosis, SafetyMode, and Step Plan
+    App->>User: Display dynamic diagnosis + Safe Steps (HSL Safety Metered)
+
+    rect rgb(240, 248, 255)
+        Note over User, DB: Interactive Step Verification Loop (per step)
+        User->>App: Perform step & take visual proof photo
+        App->>CF: Call verifyRepairStep(sessionId, stepNumber, proofImage)
+        CF->>Gemini: Verify proof image against expectedOutcome
+        Gemini-->>CF: Return verification JSON (approved, feedback, safetyWarning, stopSession)
+        alt approved = true
+            CF->>DB: Unlock next step (status: "active") / update currentStep
+            CF-->>App: Return success, unlock next step UI
+        else approved = false
+            CF->>DB: Log failure attempt / set firstTrySuccess = false
+            CF-->>App: Return correction details & visual warning feedback
+        else stopSession = true (New hazard detected)
+            CF->>DB: Force abort! Transition session to "stopped_unsafe"
+            CF-->>App: Lock DIY flow, mandate professional emergency dispatch
+        end
+    end
+
+    User->>App: Upload Final After-Image
+    App->>CF: Call completeRepairSession(sessionId)
+    CF->>DB: Update status to "completed"
+    App->>CF: Call awardRepairPoints(sessionId)
+    Note over CF: Compute difficulty base points & first-try + safety bonuses
+    CF->>DB: Increment userPoints/{userId} & update leaderboard/{userId} ranking
+    CF-->>App: Return awarded points, dynamic badges & new leaderboard rank
+    App->>User: Display success screen (visual confetti, badge unlocked, +XP points)
+```
+
+---
+
+### 🛡️ The 4-Tier Safety Matrix & Dynamic Lock System
+
+To protect users from bodily harm, the **SafetyAgent** evaluates the uploaded image and text diagnosis against a rigid severity system, selecting exactly one safety tier to orchestrate the journey:
+
+| Safety Mode | Risk Level | Target Issues | Permitted DIY Activity | Professional Status | UI Action |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`SAFE_DIY`** | Low | Leaking faucets, jammed drawers, loose cabinet hinges, minor wall paint chips. | Full 6–8 step repair instructions, normal tools. | Optional. | Normal interactive workflow with complete step illustrations. |
+| **`CAUTION_DIY`** | Medium | Clogged drains, minor appliance faults (unplugged), low-voltage wiring. | Full steps with prominent warning cards. Requires active user acknowledgment. | Recommended but optional. | Highlights safety warning card; requires user to check *"I acknowledge and will wear protective gear"* before proceeding. |
+| **`LIMITED_DIY`** | High | Deep pipe inspections, high-up ceiling fan mounting, complex structural items. | **Strictly non-invasive, safe external tasks only** (e.g., shut off valve, clean surrounding area, photograph angles). | Strongly Recommended. | Disables invasive tools/repair steps. Limits user to preparation & inspection guides. |
+| **`PROFESSIONAL_ONLY`** | Extreme | Active fires, LPG gas leaks, exposed live 220V wires with visible sparking, flooding next to main breaker. | **None.** Immediate DIY lockout. Emergency steps generated only (e.g., evacuate, call service). | **Mandatory.** | Aborts session, locks the DIY screen entirely, and forces emergency dispatcher booking. |
+
+#### ⚠️ Extreme Active-Danger Safety Lockout
+The backend maintains a strict regular-expression match array that overrides all Gemini outputs. If the diagnosis or user query contains any of the following `EXTREME_DANGER_PATTERNS`, the session is instantly locked down:
+- **Fire hazards**: `active fire`, `on fire`, `catching fire`
+- **Gas leaks**: `gas smell`, `gas leak`, `lpg leak`, `natural gas smell`
+- **High-voltage/Arc sparks**: `live sparks`, `sparking wire`, `exposed live wire`, `arc flash`
+- **Electrocution flooding**: `flooded room`, `water and electricity`, `flood electrical`
+- **Imminent structures**: `structural collapse`, `ceiling collapsing`, `wall collapsing`
+
+---
+
+### 🔍 Real-Time Visual Proof Step Verification Engine
+
+PocketFix does not trust verbal declarations of completion. Every step marked as `proofRequired: true` requires the user to snap a photograph of their progress. 
+
+The **VisionDiagnosisAgent** processes this image dynamically via the `verifyRepairStep` Cloud Function. The core logic ensures:
+1. **Goal Compliance**: Compares the user's uploaded proof image against the structured `expectedOutcome` of that step.
+2. **Visual Assessment**: Uses high-speed visual token analysis to check for gaps, loose connections, or incomplete work, providing multilingual feedback (in English, Urdu, or Roman Urdu).
+3. **Dynamic Safety Interrupt**: If the user uploads a proof image showing a severe mistake (such as exposed wire strands, active leaks under pressure, or smoke), the engine immediately triggers `"stopSession": true`, transitions the session status to `stopped_unsafe`, and prevents further DIY steps.
+
+---
+
+### 🏆 Gamification, Badges, & Leaderboard System
+
+To foster engagement and incentivize self-healing, AI Fixit integrates a robust gamification and XP system. Upon successful completion of a session and uploading the final "After" image, points are calculated transactionally using `calculatePoints`:
+
+$$\text{Total Points} = \text{Base Points (Difficulty)} + \text{First-Try Efficiency Bonus (20)} + \text{Safety Compliance Bonus (10)} + \text{Community Sharing Bonus (25)}$$
+
+#### 1. Points Matrix
+- **Easy Repair**: **50 points** (e.g. tightening a hinge)
+- **Medium Repair**: **100 points** (e.g. swapping a tap aerator)
+- **Hard Repair**: **150 points** (e.g. tracing and sealing a complex drainage joint)
+- **First-Try Efficiency**: **+20 points** (awarded if the user gets every step approved on their very first attempt without any steps flagged as `needs_correction`).
+- **Safety Diligence**: **+10 points** (awarded if the user successfully acknowledges and respects all `CAUTION_DIY` warnings).
+- **Social Sharing**: **+25 points** (awarded when they publish their before-and-after repair success to the PocketFix community feed).
+
+#### 2. Dynamic Badges Unlocks
+Points and accomplishments are synchronized to the `userPoints` and `leaderboard` collections, awarding collectible badges:
+*   🏆 **`first_fix`**: Awarded on the first completed self-repair session.
+*   ⚡ **`diy_starter`**: Awarded when completing three or more successful repairs.
+*   💧 **`leak_solver`**: Awarded when successfully repairing a plumbing-related issue.
+*   🛡️ **`safety_first`**: Earned by completing a `CAUTION_DIY` or `LIMITED_DIY` flow while maintaining full safety compliance.
+*   🤝 **`community_helper`**: Earned by sharing the success story to the community feed.
+*   🔥 **`top_fixer`**: Awarded once the user accumulates $500+$ lifetime XP points, pushing them to the master tier of the global leaderboard.
+
+---
+
+### 📂 Database Architecture & Firestore Schemas
+
+#### 1. Repair Session Document Schema (`repairSessions/{sessionId}`)
+The main document tracks the active state, safety configs, and metrics:
+```json
+{
+  "userId": "user_12345",
+  "category": "plumbing",
+  "issueTitle": "Leaking kitchen pipe under sink",
+  "riskLevel": "medium",
+  "safetyMode": "CAUTION_DIY",
+  "diyAllowed": true,
+  "limitedDiy": false,
+  "professionalRecommended": true,
+  "professionalRequired": false,
+  "beforeImageUrl": "repairImages/user_12345/session_abc/before.jpg",
+  "afterImageUrl": "repairImages/user_12345/session_abc/after.jpg",
+  "status": "completed",
+  "currentStep": 6,
+  "totalSteps": 6,
+  "pointsEarned": 130,
+  "createdAt": "Timestamp",
+  "completedAt": "Timestamp",
+  "difficulty": "medium",
+  "safetyAcknowledged": true,
+  "firstTrySuccess": true,
+  "diagnosis": {
+    "issueTitle": "Leaking kitchen pipe under sink",
+    "category": "plumbing",
+    "description": "Corrosion around the pipe joint is causing water droplets to seep out under pressure.",
+    "riskLevel": "medium",
+    "safetyMode": "CAUTION_DIY",
+    "safetyPrecautions": ["Turn off main water valve", "Place a bucket underneath"],
+    "requiredTools": ["Teflon tape", "Adjustable wrench", "Bucket"],
+    "difficulty": "medium",
+    "estimatedTime": "20-30 minutes",
+    "stopConditions": ["If pipe cracks completely", "If flooding increases"],
+    "stopReason": null,
+    "confidenceScore": 0.94
+  }
+}
+```
+
+#### 2. Step Sub-Collection Schema (`repairSessions/{sessionId}/steps/step_{stepNumber}`)
+Each step tracks state, verification logs, and proof image locations:
+```json
+{
+  "stepNumber": 1,
+  "title": "Isolate the water supply",
+  "instruction": "Locate the isolation valve under the sink and turn it clockwise to stop the water flow.",
+  "expectedOutcome": "No water should be flowing when you turn on the tap.",
+  "safetyNote": "Ensure you do not apply excessive force if the valve is rusted.",
+  "proofRequired": true,
+  "isSafeInspectionStep": false,
+  "requiresProfessional": false,
+  "proofImageUrl": "repairImages/user_12345/session_abc/steps/1.jpg",
+  "status": "approved",
+  "feedback": "Perfect! The water supply is safely shut off, as confirmed by the dry tap visual.",
+  "createdAt": "Timestamp",
+  "updatedAt": "Timestamp"
+}
+```
+
+#### 3. User Gamification Profile (`userPoints/{userId}`)
+Persists overall XP details and active badges transactionally:
+```json
+{
+  "userId": "user_12345",
+  "totalPoints": 340,
+  "completedFixes": 4,
+  "badges": ["first_fix", "diy_starter", "leak_solver", "safety_first"],
+  "updatedAt": "Timestamp"
+}
+```
+
+---
+
 ## 🛠 Judge Console: 3 High-Impact Stress Tests
 
 A dedicated, sliding **Judge Console** resides at the top of the **Developer Traces** screen, allowing judges to trigger deterministic, latency-simulated simulations showing off the swarm's intelligence:

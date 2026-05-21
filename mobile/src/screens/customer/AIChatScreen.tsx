@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { useTranslation } from 'react-i18next';
 import { useDrawer } from '../../context/DrawerContext';
+import { TAB_BAR_HEIGHT } from '../../components/CustomTabBar';
 
 interface Msg {
   id: string;
@@ -40,6 +41,7 @@ export default function AIChatScreen({ navigation, route }: any) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeBooking, setActiveBooking] = useState<any>(null);
+  const [pastBookings, setPastBookings] = useState<any[]>([]);
   
   const scrollRef = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
@@ -90,7 +92,7 @@ export default function AIChatScreen({ navigation, route }: any) {
     return () => unsubscribe();
   }, [userId, i18n.language]);
 
-  // 2. Listen to the latest active booking to inject real-time operational context
+  // 2. Listen to real-time booking history to inject operational context and show past history
   useEffect(() => {
     if (!userId) return;
 
@@ -99,18 +101,26 @@ export default function AIChatScreen({ navigation, route }: any) {
       bookingsRef,
       where('customerId', '==', userId),
       orderBy('createdAt', 'desc'),
-      limit(1)
+      limit(15)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      if (!snapshot.empty) {
-        const docSnap = snapshot.docs[0];
+      const allBookings = snapshot.docs.map(docSnap => {
         const data = docSnap.data();
         data.id = docSnap.id;
-        setActiveBooking(data);
-      } else {
-        setActiveBooking(null);
-      }
+        return data;
+      });
+
+      // Active statuses
+      const activeStatuses = ['requested', 'dispatched', 'accepted', 'confirmed', 'en_route', 'in_progress', 'reassigning'];
+
+      // Find the first booking in the list that is active
+      const active = allBookings.find(b => activeStatuses.includes(b.status));
+      setActiveBooking(active || null);
+
+      // Past bookings are bookings that are not active
+      const past = allBookings.filter(b => !activeStatuses.includes(b.status));
+      setPastBookings(past);
     });
 
     return () => unsubscribe();
@@ -169,6 +179,16 @@ export default function AIChatScreen({ navigation, route }: any) {
         setLoading(false);
 
         // 3. Write bot responses back to Firestore
+        if (!parsedIntent || !parsedIntent.type) {
+          console.warn('[FIXIT] parsedIntent is null/undefined, falling back to generic error message');
+          await addDoc(messagesRef, {
+            sender: 'assistant',
+            text: t('chat.provideMoreInfo', "I'm sorry, I couldn't process that. Could you rephrase?"),
+            createdAt: serverTimestamp(),
+            metadata: { type: 'text', actions: [] }
+          });
+          return;
+        }
         const isFollowUpOrSupport = ['booking_follow_up', 'post_cancelled_booking_options', 'post_completed_booking_support', 'dispute_intent', 'general_chat', 'booking_answer'].includes(parsedIntent.type);
 
         if (isFollowUpOrSupport) {
@@ -229,11 +249,8 @@ export default function AIChatScreen({ navigation, route }: any) {
           }
         }
 
-        // 4. Intercept direct actionable response instructions immediately
-        const firstAction = parsedIntent.actions?.[0] || parsedIntent.action;
-        if (firstAction && firstAction.type !== 'none') {
-          await executeClientAction(firstAction);
-        }
+        // Note: actions are rendered as passive chips in renderMsg(). 
+        // They execute ONLY when the user explicitly taps them.
       }
     } catch (err: any) {
       console.error(err);
@@ -362,7 +379,62 @@ export default function AIChatScreen({ navigation, route }: any) {
       navigation.navigate('BookingDetails', { bookingId });
     } else if (type === 'send_message') {
       send(action.text);
+    } else if (type === 'structured_action') {
+      // Fix 4 (frontend): pass structured payload directly to extractIntent
+      // This avoids Gemini misreading chip label text as conversational input
+      await handleStructuredAction(action);
     }
+  };
+
+  const handleStructuredAction = async (action: any) => {
+    if (!userId) return;
+    setLoading(true);
+    try {
+      const messagesRef = collection(db, 'aiConversations', userId, 'messages');
+      // Log the action tap as a user message for UI continuity
+      const actionLabel = action.label || action.actionType;
+      await addDoc(messagesRef, {
+        sender: 'user',
+        text: actionLabel,
+        createdAt: serverTimestamp(),
+        metadata: { type: 'text', isChipTap: true }
+      });
+
+      const fn = httpsCallable(functions, 'extractIntent');
+      const historyStr = messages.map(m => `${m.isBot ? 'Bot' : 'User'}: ${m.text}`).join('\n');
+      const res = (await fn({
+        message: actionLabel.toLowerCase(),
+        history: historyStr,
+        userId,
+        preferredLanguage: i18n.language,
+        structuredAction: {
+          actionType: action.actionType,
+          bookingId: action.bookingId || null,
+          value: action.value || null
+        }
+      })) as any;
+
+      const { parsedIntent } = res.data;
+      setLoading(false);
+
+      if (!parsedIntent || !parsedIntent.type) return;
+
+      await addDoc(messagesRef, {
+        sender: 'assistant',
+        text: parsedIntent.replyMessage || parsedIntent.message || 'Got it!',
+        createdAt: serverTimestamp(),
+        metadata: {
+          type: parsedIntent.type === 'new_service_request_ready' ? 'intent_card' : 'text',
+          actions: parsedIntent.actions || [],
+          ...(parsedIntent.type === 'new_service_request_ready' ? { data: parsedIntent.intent } : {})
+        },
+        ...(parsedIntent.type === 'new_service_request_ready' ? { intent: parsedIntent.intent } : {})
+      });
+    } catch (err: any) {
+      setLoading(false);
+      console.error('handleStructuredAction error:', err);
+    }
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 200);
   };
 
   const confirmCancelBooking = () => {
@@ -430,7 +502,11 @@ export default function AIChatScreen({ navigation, route }: any) {
 
             <View style={[styles.intentRow, isUrdu && { alignItems: 'flex-end' }]}>
               <Text style={styles.intentLabel}>{t('chat.location')}</Text>
-              <Text style={[styles.intentBodyText, isUrdu && { textAlign: 'right' }]}>{d.location || t('chat.detectingAddress')}</Text>
+              <Text style={[styles.intentBodyText, isUrdu && { textAlign: 'right' }]}>
+                {typeof d.location === 'object' && d.location
+                  ? (d.location.label || d.location.address || JSON.stringify(d.location))
+                  : (d.location || t('chat.detectingAddress'))}
+              </Text>
             </View>
 
             <View style={[styles.intentRow, isUrdu && { alignItems: 'flex-end' }]}>
@@ -576,7 +652,7 @@ export default function AIChatScreen({ navigation, route }: any) {
         </ScrollView>
 
         {/* Input Section */}
-        <View style={styles.inputContainer}>
+        <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           {/* Real-time Dynamic Operations Action Center */}
           {activeBooking && (
             <View style={styles.bookingContextContainer}>
@@ -731,6 +807,57 @@ export default function AIChatScreen({ navigation, route }: any) {
             </ScrollView>
           )}
 
+          {/* Past Bookings Horizontal Scroll View */}
+          {pastBookings.length > 0 && (
+            <View style={styles.pastBookingsContainer}>
+              <Text style={[styles.pastBookingsTitle, isUrdu && { textAlign: 'right' }]}>
+                📋 {t('chat.pastBookingsTitle', 'Past Bookings')}
+              </Text>
+              <ScrollView 
+                horizontal 
+                showsHorizontalScrollIndicator={false} 
+                style={styles.pastBookingsScroll} 
+                contentContainerStyle={styles.pastBookingsScrollContent}
+              >
+                {pastBookings.map((b) => (
+                  <TouchableOpacity 
+                    key={b.id} 
+                    style={styles.pastBookingCard}
+                    onPress={() => navigation.navigate('BookingDetails', { bookingId: b.id })}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.pastBookingHeader}>
+                      <Text style={styles.pastBookingService} numberOfLines={1}>
+                        {String(t('home.serviceList.' + b.serviceType.toLowerCase().replace(' ', '_'), b.serviceType))}
+                      </Text>
+                      <View style={[
+                        styles.pastBookingStatusBadge,
+                        b.status === 'completed' ? { backgroundColor: '#E6F4EA' } : { backgroundColor: '#FCE8E6' }
+                      ]}>
+                        <Text style={[
+                          styles.pastBookingStatusText,
+                          b.status === 'completed' ? { color: Colors.success } : { color: Colors.error }
+                        ]}>
+                          {String(t('bookingStatus.' + b.status)).toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.pastBookingTime}>
+                      {b.createdAt ? new Date(b.createdAt.seconds * 1000).toLocaleDateString() : ''}
+                    </Text>
+                    <TouchableOpacity 
+                      style={styles.pastBookingRebookBtn}
+                      onPress={() => send(t('chat.bookAgainPrompt', 'I need a new {{service}} technician', { service: t('home.serviceList.' + b.serviceType.toLowerCase().replace(' ', '_'), b.serviceType) }))}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.pastBookingRebookText}>🔄 {t('chat.bookAgainChip', 'Book Again')}</Text>
+                    </TouchableOpacity>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
           <View style={[styles.inputRow, isUrdu && { flexDirection: 'row-reverse' }]}>
             <TextInput
               style={[styles.inputField, isUrdu && { textAlign: 'right' }]}
@@ -757,7 +884,7 @@ export default function AIChatScreen({ navigation, route }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.bg },
+  container: { flex: 1, backgroundColor: Colors.bg, marginBottom: TAB_BAR_HEIGHT },
   
   // Header Style
   header: {
@@ -901,6 +1028,7 @@ const styles = StyleSheet.create({
   inputContainer: {
     backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border,
     paddingVertical: Spacing.md,
+    paddingBottom: 12,
   },
   quickScroll: { maxHeight: 50, marginBottom: Spacing.sm },
   quickScrollContent: { paddingHorizontal: Spacing.lg, gap: Spacing.sm, alignItems: 'center' },
@@ -972,6 +1100,82 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: Colors.textSecondary,
+  },
+
+  pastBookingsContainer: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+    marginBottom: Spacing.xs,
+  },
+  pastBookingsTitle: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: Colors.text,
+    letterSpacing: 0.2,
+    marginBottom: Spacing.xs,
+  },
+  pastBookingsScroll: {
+    maxHeight: 110,
+  },
+  pastBookingsScrollContent: {
+    paddingHorizontal: Spacing.xs,
+    gap: Spacing.md,
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+  },
+  pastBookingCard: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    minWidth: 160,
+    height: 90,
+    justifyContent: 'space-between',
+    ...Shadows.sm,
+  },
+  pastBookingHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  pastBookingService: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.text,
+    flex: 1,
+  },
+  pastBookingStatusBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.sm,
+  },
+  pastBookingStatusText: {
+    fontSize: 8,
+    fontWeight: '900',
+  },
+  pastBookingTime: {
+    fontSize: 10,
+    color: Colors.textMuted,
+    fontWeight: '500',
+  },
+  pastBookingRebookBtn: {
+    backgroundColor: Colors.primaryBg,
+    borderWidth: 1,
+    borderColor: Colors.primaryMuted,
+    borderRadius: Radius.sm,
+    paddingVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pastBookingRebookText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: Colors.primaryDark,
   },
 
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: Spacing.lg, gap: Spacing.md },

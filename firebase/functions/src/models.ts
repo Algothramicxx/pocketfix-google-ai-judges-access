@@ -27,6 +27,7 @@ export interface User {
 export interface Provider {
   uid: string;
   name?: string;
+  email?: string;
   skills: string[];
   baseRate: number;
   rating: number;
@@ -39,6 +40,7 @@ export interface Provider {
     geohash: string;
   };
   isOnline: boolean;
+  serviceRadius?: number;
   createdAt: FirebaseFirestore.Timestamp;
 }
 
